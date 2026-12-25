@@ -4,7 +4,7 @@ Contract: fields may be added with a default; none is renamed or removed."""
 from dataclasses import dataclass
 
 DOORS = ("field", "team", "client")
-WHO_CAN = ("code", "members", "approved", "link", "file")
+WHO_CAN = ("code", "members", "approved", "link", "file", "link_code")
 REACH = ("open", "online", "paused", "out", "back", "stopped", "unknown")
 STOP = ("stop", "revoke", "pause", "remove", "leave", "forget", "none")
 ANYWHERE = ("bridge", "own")      # saved Field Photos modes that work away from the office (fleet/start.py)
@@ -60,6 +60,10 @@ class Facts:
     personal_columns: int = 0
     personal_layers: int = 0
     r4: bool = False
+    fp_plain: bool = False        # the office receives photos as normal pictures, not locked
+    fp_others: int = 0            # other holders the office added who can open its photos (backup, emergency)
+    mailbox: bool = False         # the organisation's cloud mailbox is on
+    live_entry: str = ""          # who the running live map lets in: "approve" | "code" | "open"
 
     @property
     def fp_away(self):

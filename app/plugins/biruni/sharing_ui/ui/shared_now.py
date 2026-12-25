@@ -37,7 +37,8 @@ def reach_kind(reach):
 
 def who_word(cls):
     return {"code": tr("Holders of the code"), "members": tr("Room members"), "approved": tr("People you let in"),
-            "link": tr("Anyone with the link"), "file": tr("Whoever has the file")}.get(cls, "")
+            "link": tr("Anyone with the link"), "file": tr("Whoever has the file"),
+            "link_code": tr("Anyone with the link and the code")}.get(cls, "")
 
 
 def stop_word(stop):
@@ -64,16 +65,17 @@ def since_word(since):
 
 def result_text(item, result):
     """What to say after a button: the truth of the check, never of the press."""
-    why = clean(result.message, 300)
+    why = clean(result.message, 900)
     if result.ok and result.reach == "stopped":
         if item.stop == "forget":
             return "success", tr("Removed from this list. A file that has left cannot be taken back.")
-        return "success", tr("Stopped. Checked: it can no longer be reached.")
+        # the source's own sentences: they name what stays reachable and how to close it
+        return "success", why or tr("Stopped. Checked: it can no longer be reached.")
+    if result.ok:                       # done as asked: a check, a new code, a part switched off
+        return "info", why or reach_word(result.reach)
     if result.reach in ("open", "online"):
         return "danger", tr("Still open: {why}").format(why=why) if why else tr("It is still open.")
-    if not result.ok:
-        return "danger", tr("It could not be stopped: {why}").format(why=why or tr("no reason was given"))
-    return "info", why or reach_word(result.reach)
+    return "danger", tr("It could not be stopped: {why}").format(why=why or tr("no reason was given"))
 
 
 # ---- the data ---------------------------------------------------------------------------------------------------------
@@ -184,6 +186,9 @@ class Lister(QObject):
             _log.exception("sharing: %s could not be opened", item.source)
 
 
+_NOTICE = {"danger": "Error", "success": "Good", "info": "Hint"}
+
+
 # ---- one row ----------------------------------------------------------------------------------------------------------
 class Dot(Themed, QWidget):
     """The sign beside the word of reach (the word says it; the colour only helps)."""
@@ -237,7 +242,7 @@ class ItemRow(QFrame):
         if item.detail and not compact:
             col.addWidget(Label(outside(item.detail, 300), "Hint"))
         if notice:
-            col.addWidget(Label(notice[1], "Error" if notice[0] == "danger" else "Good"))
+            col.addWidget(Label(notice[1], _NOTICE[notice[0]]))
         word = stop_word(item.stop)
         stop = None
         if word and item.kind != "unreadable":
@@ -321,7 +326,7 @@ class ItemList(QWidget):
         self.rows = []
         for _key, (kind, text, title) in gone:
             self.col.addWidget(Label(f"{outside(title)}: {text}" if title else text,
-                                     "Error" if kind == "danger" else "Good"))
+                                     _NOTICE[kind]))
         for item in items:
             row = ItemRow(item, self.compact, self.lister.notices.get(item.key))
             row.act.connect(self._act)

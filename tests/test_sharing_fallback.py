@@ -213,6 +213,10 @@ if os.path.exists(strings):          # the lane's own scratch; after the merge t
             have = set(json.load(f))
     with open(os.path.join(HERE, "..", "..", "..", "r5", "0", "strings.json"), encoding="utf-8") as f:
         have |= set(json.load(f)["ar"])
+    repaired = os.path.join(HERE, "..", "..", "..", "r5", "F", "strings.json")      # the review's repairs
+    if os.path.exists(repaired):
+        with open(repaired, encoding="utf-8") as f:
+            have |= set(json.load(f)["ar"])
     check(set(doc) == {"ar", "es", "fa", "fr", "pt_BR", "tr"}, "six languages")
     for language, words in doc.items():
         missing = used - have - set(words)

@@ -47,12 +47,13 @@ class ReceiptCard(Page):
         self.plan, self.outcome, self.started = plan, outcome, started
         self.way = registry.way(plan.way)
         self.arrived = None
+        self.over = False               # what the code showed has ended
         self.heading(self.way.title)
         self.widget = outcome.widget
         if isinstance(self.widget, QWidget) and alive(self.widget):
             self.add(self.widget)
-        if outcome.message:
-            self.add(Label(outside(outcome.message, 500)))
+        self.said = self.add(Label(outside(outcome.message, 500) if outcome.message else ""))
+        self.said.setVisible(bool(outcome.message))
         self.arrival = self.add(Label("", "Good"))
         self.arrival.hide()
         source = _SOURCE_OF.get(plan.way)
@@ -93,11 +94,33 @@ class ReceiptCard(Page):
     def items_changed(self):
         self.items.refresh_rows()
         self.items.setVisible(self.items.count() > 0)
-        self.listed.setVisible(bool(self.outcome.ledger_id) or self.items.count() > 0)
+        self._check_code()
+        self.listed.setVisible(not self.over and (bool(self.outcome.ledger_id) or self.items.count() > 0))
+
+    def _check_code(self):
+        """A code that is over goes from the screen, with what waits for it: its buttons would do nothing."""
+        over = getattr(self.widget, "over", None) if not self.over and isinstance(self.widget, QWidget) \
+            and alive(self.widget) else None
+        if over is None:
+            return
+        try:
+            sentence = over()
+        except Exception:  # noqa: BLE001 - what cannot be looked at is left as it is
+            _log.exception("sharing: the code could not be looked at")
+            return
+        if not sentence:
+            return
+        self.over = True
+        self.widget.hide()
+        self.arrival.hide()
+        self.listed.hide()
+        self.said.set_text(sentence)
+        self.said.show()
 
     def tick(self):
-        """Look again for the first phone."""
-        if self.plan.way not in _WAITS or self.arrived:
+        """Look again for the first phone, and whether the code is still the one on offer."""
+        self._check_code()
+        if self.over or self.plan.way not in _WAITS or self.arrived:
             return
         when = heard_since(self.plugin, self.started)
         if when is False:

@@ -49,9 +49,33 @@ def _wished():
     return [x for x in v if isinstance(x, str) and x] if isinstance(v, list) else []
 
 
-def _wished_here():
-    key = current_project()
+def _wished_for(path):
+    key = project_id(path)
     return bool(key) and any(project_id(x) == key for x in _wished())
+
+
+def _forget(path):
+    """Take one project (not necessarily the open one) off the list of those left receiving."""
+    key = project_id(path)
+    if key:
+        QgsSettings().setValue(WISHED, json.dumps([x for x in _wished() if project_id(x) != key]))
+
+
+def _started_for(dock):
+    """The project file receiving was started for. It goes on when another project is opened."""
+    path = getattr(dock, "started_for", None)
+    return path if isinstance(path, str) else QgsProject.instance().fileName()
+
+
+def _running_project(dock):
+    """The project of what is running now, else the open one."""
+    return _started_for(dock) if _alive(dock) else QgsProject.instance().fileName()
+
+
+def _other_line(path):
+    if not path or project_id(path) == current_project():
+        return ""
+    return lines_of(project_line(path), tr("Started for that project; it keeps receiving while another one is open."))
 
 
 def _flag_on(dock):
@@ -160,7 +184,7 @@ class PhonesSource(Source):
         if not _alive(dock):
             return []
         mode = str(dock.mode.currentData() or "")
-        project = QgsProject.instance().fileName()
+        project = _started_for(dock)
         feed = loaded("statusbar.feed")
         n = int((feed.current.get("phones") or {}).get("count", 0)) if feed is not None else 0
         age = ""
@@ -172,8 +196,10 @@ class PhonesSource(Source):
         where = tr("From any network.") if mode in ("bridge", "own") else tr("On the same Wi-Fi only.")
         out = [Item(key="phones:photos", source=self.name, kind="photos", title=tr("Receiving from the field"),
                     project=project, who_can="code", reach="open", stop="stop",
-                    detail=lines_of(where, tr("Phones connected now: {n}").format(n=n), age, drive),
-                    more=(("new_code", tr("Stop and replace the code")),))]
+                    detail=lines_of(_other_line(project), where, tr("Phones connected now: {n}").format(n=n), age,
+                                    drive),
+                    # the own address and the same Wi-Fi do not use the code this button replaces
+                    more=(("new_code", tr("Stop and replace the code")),) if mode == "bridge" else ())]
         try:
             veh = dock.server is not None and _flag_on(dock)
         except Exception:  # noqa: BLE001 - the receiving row stays
@@ -183,23 +209,26 @@ class PhonesSource(Source):
         if veh:
             out.append(Item(key="phones:vehicles", source=self.name, kind="vehicles", title=tr("Following vehicles"),
                             project=project, who_can="code", reach="open", stop="stop",
-                            detail=tr("The drivers' phones are asked to send where they are.")))
+                            detail=lines_of(project_line(project),
+                                            tr("The drivers' phones are asked to send where they are."))))
         return out
 
     def _waiting(self, plugin):
-        """Projects left receiving where nothing runs now: they start again when opened."""
-        running = _receiving(_dock(plugin))
+        """Projects left receiving where nothing runs for them now: they start again when opened."""
+        dock = _dock(plugin)
+        running = _receiving(dock)
+        busy = project_id(_started_for(dock)) if running else None
         out = []
         for path in _wished():
             mine = project_id(path) == current_project()
-            if mine and running:
-                continue
-            note = "" if mine else tr("Open that project to stop it.")
+            if running and project_id(path) == busy:
+                continue                  # it is being received now: the row of receiving stands for it
+            said = tr("Not receiving for this project now. It starts again when the project is opened.") if running \
+                else tr("Not receiving in this window. It starts again when the project is opened.")
             out.append(Item(key=f"phones:wish:{short_id(project_id(path))}", source=self.name, kind="photos_waiting",
                             title=tr("Field Photos will start again"), project=path, who_can="code", reach="paused",
                             stop="stop" if mine else "none", here=mine,
-                            detail=lines_of(tr("Not receiving now. It starts again when the project is opened."),
-                                            project_line(path), note)))
+                            detail=lines_of(said, project_line(path), "" if mine else tr("Open that project to stop it."))))
         return out
 
     def _codes(self, plugin):
@@ -213,7 +242,7 @@ class PhonesSource(Source):
                 continue
             name = str(e.get("name") or "")[:40]
             out.append(Item(key=f"phones:code:{sid}", source=self.name, kind="surveyor_code", title=name or sid,
-                            who=name, since=str(e.get("at") or ""), project=QgsProject.instance().fileName(),
+                            who=name, since=str(e.get("at") or ""), project=_running_project(dock),
                             who_can="code", reach="open" if running else "paused", stop="revoke",
                             detail=tr("A surveyor's own code.") if running else
                             tr("A surveyor's own code. It works while receiving is on.")))
@@ -237,7 +266,7 @@ class PhonesSource(Source):
     def check(self, plugin, item):
         dock = _dock(plugin)
         if item.kind == "photos":
-            return "open" if _alive(dock) else "paused" if _wished_here() else "stopped"
+            return "open" if _alive(dock) else "paused" if _wished_for(item.project) else "stopped"
         if item.kind == "vehicles":
             if dock is None or dock.server is None:
                 return "stopped"
@@ -268,17 +297,42 @@ class PhonesSource(Source):
         if item.kind == "photos":
             result = self._stop_photos(plugin)
             if action == "new_code" and result.ok:
-                _dock(plugin)._new_code()           # the panel's own window: it names what replacing does
+                return self._new_code(plugin, result)
             return result
         handler = {"vehicles": self._stop_vehicles, "photos_waiting": self._stop_waiting,
                    "surveyor_code": self._revoke, "gps": self._stop_gps,
                    "phone_page": self._stop_hub}.get(item.kind)
         if handler is None:
             return StopResult(False, "unknown", "")
-        if item.kind == "surveyor_code" and not ask(parent, tr("Cancel the personal code of {name}? It cannot be used "
-                                                                "again.").format(name=item.title)):
+        if item.kind == "surveyor_code" and not ask(parent, self._cancel_question(plugin, item)):
             return StopResult(False, self.check(plugin, item), "", cancelled=True)
         return handler(plugin, item)
+
+    def _new_code(self, plugin, stopped):
+        """The panel's own window asks and names what replacing does; then say what it did."""
+        from ...field_photos import bridge
+
+        before = bridge.load_key(QgsSettings())
+        try:
+            _dock(plugin)._new_code()
+        except Exception:  # noqa: BLE001 - the key is looked at next
+            _log.exception("sharing: the code was not replaced")
+        said = tr("A new code is made: phones linked before scan it once.") if bridge.load_key(QgsSettings()) != before \
+            else tr("The code was not replaced: the old one works again when receiving starts.")
+        return StopResult(True, stopped.reach, lines_of(said, stopped.message))
+
+    def _cancel_question(self, plugin, item):
+        from ..ui.door_page import clean
+
+        name = "\u2068" + clean(item.title, 40) + "\u2069"
+        try:
+            mode = _surveyors(_folder(_dock(plugin)))[0]
+        except Exception:  # noqa: BLE001 - the plain question
+            mode = "per_surveyor"
+        if mode == "shared":
+            return tr("Cancel the personal code of {name}? Their link also holds the shared code, so it keeps working "
+                      "until you replace the code for everyone.").format(name=name)
+        return tr("Cancel the personal code of {name}? Their phone can no longer send with it.").format(name=name)
 
     def _forget_wish(self):
         from ...field_photos import resume
@@ -292,18 +346,24 @@ class PhonesSource(Source):
         dock = _dock(plugin)
         was = {"server": getattr(dock, "server", None), "bridge": getattr(dock, "bridge", None),
                "tunnel": getattr(dock, "tunnel", None), "link": getattr(dock, "_bridge_tunnel", None)}
-        if _receiving(dock):
+        started = _started_for(dock)
+        other = bool(started) and project_id(started) != current_project()
+        drive = dock is not None and (getattr(dock, "drive", None) is not None or dock.drive_enabled())
+        if _receiving(dock) and not other:
             try:
                 dock.toggle()                        # stops, and forgets the wish to resume
             except Exception:  # noqa: BLE001 - what stayed open is found below
                 _log.exception("sharing: Field Photos did not stop cleanly")
         elif _alive(dock):
             try:
-                dock.stop()
+                dock.stop()                          # not the button: that would forget the open project's wish
             except Exception:  # noqa: BLE001
                 _log.exception("sharing: Field Photos did not stop cleanly")
-        if _wished_here():
-            self._forget_wish()
+        if _wished_for(started):
+            if other:
+                _forget(started)
+            else:
+                self._forget_wish()
         state = _verdict([_closed(was["server"], _socket_closed), _closed(was["bridge"], _process_gone),
                           _closed(was["tunnel"], _process_gone), _closed(was["link"], _link_gone)])
         if _alive(dock):
@@ -313,12 +373,15 @@ class PhonesSource(Source):
                                                 "or close Biruni."))
         if state == "unknown":
             return StopResult(False, "unknown", tr("It was asked to stop, but Biruni could not check that it did."))
-        if _wished_here():
+        if _wished_for(started):
             return StopResult(False, "paused", tr("Stopped, but it would start again with this project. Press stop again."))
         shared = ""
-        if dock is not None and dock.drive_enabled():
+        if drive:
             shared = tr("The folder you shared in Google Drive stays shared, and phones can still put items in it. "
                         "Only you can unshare it, in Google Drive.")
+        elif other:
+            shared = tr("If that project shares a folder in Google Drive, the folder stays shared; only you can unshare "
+                        "it, in Google Drive.")
         return StopResult(True, "stopped", lines_of(
             tr("Stopped. Checked: Field Photos no longer receives from phones."),
             tr("Phones keep what they could not send until receiving starts again."), shared))
@@ -351,7 +414,9 @@ class PhonesSource(Source):
         self._forget_wish()
         if self.check(plugin, item) != "stopped":
             return StopResult(False, "paused", tr("Stopped, but it would start again with this project. Press stop again."))
-        return StopResult(True, "stopped", tr("It will not start again with this project."))
+        # another window has the same settings and cannot be looked at: nothing is claimed about it
+        return StopResult(True, "paused", tr("It will not start again with this project. Another window of Biruni may "
+                                             "still be receiving."))
 
     def _revoke(self, plugin, item):
         sid = item.key.split(":", 2)[2]

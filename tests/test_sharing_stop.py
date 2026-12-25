@@ -43,7 +43,7 @@ answers = [QMessageBox.StandardButton.Yes]
 QMessageBox.question = staticmethod(lambda *a, **k: answers[0])
 QMessageBox.information = staticmethod(lambda *a, **k: None)
 QMessageBox.warning = staticmethod(lambda *a, **k: print("warning box:", a[-1] if a else ""))
-QMessageBox.exec = lambda self: 0
+QMessageBox.exec = lambda self: answers[0]
 
 
 def free():

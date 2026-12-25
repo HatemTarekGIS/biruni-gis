@@ -40,7 +40,8 @@ for wid in registry.way_ids():
     ok = isinstance(w, Way) and w.title and w.sentence and w.stays and len(w.steps) <= 3
     if not ok:
         check(False, f"way {wid} is incomplete")
-check(registry.way("qfield").all_columns and registry.way("package_zip").all_columns, "QField and ZIP copy every column")
+check(registry.way("package_zip").all_columns and not registry.way("qfield").all_columns,
+      "ZIP copies every column; QField leaves the marked ones out")
 # a broken table is seen
 saved = registry._WAYS["qfield"]
 registry._WAYS["qfield"] = (("nothing",), "no_such", "file", {})

@@ -14,7 +14,7 @@ from qgis.core import QgsProject, QgsSettings
 from ...i18n import tr
 from ..model import Item, StopResult
 from .base import Source, ask, loaded, unreadable
-from .files import current_project, lines_of, project_id, project_line
+from .files import current_project, ledger_of, lines_of, project_id, project_line
 
 _log = logging.getLogger("biruni.sharing")
 
@@ -136,15 +136,20 @@ class PubMapsSource(Source):
 
     def items(self, plugin, ledger):
         out = []
+        who = {}
+        try:            # "for whom": the line that points at the published record
+            who = {(r["kind"], r["ref"]): r["who"] for r in ledger_of(ledger).lines() if r["ref"] and r["who"]}
+        except Exception:  # noqa: BLE001 - the rows are shown without the names
+            _log.exception("sharing: the list of what was shared could not be read")
         for store in ("map", "dash"):
             try:
-                out += self._rows(store)
+                out += self._rows(store, who)
             except Exception:  # noqa: BLE001 - one store never hides the other
                 _log.exception("sharing: what was published could not be read")
                 out.append(unreadable(self))
         return out
 
-    def _rows(self, store):
+    def _rows(self, store, who):
         out = []
         now = time.time()
         for slot, rec in records(store).items():
@@ -152,7 +157,7 @@ class PubMapsSource(Source):
                 continue
             if rec.get("state") not in ("live", "paused") and not rec.get("file"):
                 continue                      # never put online: its file is a line of the files
-            path, _dash = _split(store, slot)
+            path, dash = _split(store, slot)
             mine = project_id(path) == current_project()
             when = rec.get("when") if isinstance(rec.get("when"), (int, float)) else 0
             old = ""
@@ -170,7 +175,8 @@ class PubMapsSource(Source):
                     stop = "pause"
                     more = (("remove", tr("Remove from the internet")), ("check_now", tr("Check now")))
             since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when)) if when else ""
-            out.append(Item(key=f"{self.name}:{store}:{rec['id']}", source=self.name, kind=kind,
+            person = who.get((kind, str(rec["id"] if store == "map" else dash)), "")
+            out.append(Item(key=f"{self.name}:{store}:{rec['id']}", source=self.name, kind=kind, who=person,
                             title=str(rec.get("title") or "") or label, since=since, project=path, who_can="link",
                             reach=state, stop=stop, more=more, here=mine,
                             detail=lines_of(label, why, old, project_line(path))))

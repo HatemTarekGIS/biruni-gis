@@ -5,6 +5,7 @@ import hashlib
 import logging
 import os
 import re
+import threading
 
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QUrl
@@ -15,6 +16,15 @@ from ..model import Item, StopResult
 from .base import Source, unreadable
 
 _log = logging.getLogger("biruni.sharing")
+
+
+def _is_folder(path, wait=1.0):
+    """os.path.isdir that never holds the window: a network place that does not answer counts as no folder."""
+    got = []
+    t = threading.Thread(target=lambda: got.append(os.path.isdir(path)), daemon=True)
+    t.start()
+    t.join(wait)
+    return bool(got and got[0])
 
 
 def project_id(path):
@@ -54,7 +64,7 @@ def kind_label(kind):
         "qfield": tr("Package for QField"), "review_page": tr("Review page"), "sales_page": tr("Sales page"),
         "map_service": tr("Map service folder"), "pubmap_file": tr("Locked map file"),
         "pubdash_file": tr("Locked dashboard file"), "package_zip": tr("Project ZIP file"),
-        "portal": tr("Signed portal folder"),
+        "portal": tr("Signed portal folder"), "zip": tr("Project ZIP file"), "copy": tr("Copy to edit"),
     }.get(kind) or tr("File")
 
 
@@ -115,7 +125,7 @@ class FilesSource(Source):
         if row is None or not row["path"]:
             return
         path = row["path"]
-        QDesktopServices.openUrl(QUrl.fromLocalFile(path if os.path.isdir(path) else os.path.dirname(path)))
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path if _is_folder(path) else os.path.dirname(path)))
 
 
 SOURCE = FilesSource

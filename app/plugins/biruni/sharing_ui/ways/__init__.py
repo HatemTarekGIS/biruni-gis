@@ -235,6 +235,7 @@ class CodeBlock(QWidget):
         """actions: ((label, owner, method name), ...); ``owner`` is the old panel. text: a short code shown as plain
         text, left to right."""
         super().__init__(parent)
+        self.over = None            # -> "" while the code is the one on offer, else the sentence that replaces it
         self.setObjectName("BiruniSharingCode")
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -286,6 +287,19 @@ class Commands:
 
     def press(self, cid):
         run_command(self.plugin, cid)
+
+
+def code_is_over(dock, url, who=""):
+    """The code of Field Photos shown when it was made (url, and the surveyor's name for a personal one)."""
+    if dock.server is None:
+        return tr("Stopped. This code does not work now.")
+    if who:
+        mine = [s for s in dock.server.store.list_surveyor_keys() if s.get("name") == who]
+        if mine and all(s.get("revoked") for s in mine):
+            return tr("This personal code is cancelled.")
+    if dock._qr_url != url:
+        return tr("The code has changed. The one now on offer is in the full panel.")
+    return ""
 
 
 def copy_text(text):

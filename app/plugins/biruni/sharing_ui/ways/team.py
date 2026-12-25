@@ -32,9 +32,21 @@ class _Code:
 def _code_block(node, parent):
     from ...team import session
 
-    code = _Code(node, parent)
-    return CodeBlock(None, ((tr("Copy code"), code, "copy"), (tr("Show the code as a picture"), code, "picture")),
-                     text=session.room_code(node))
+    code, shown = _Code(node, parent), session.room_code(node)
+    block = CodeBlock(None, ((tr("Copy code"), code, "copy"), (tr("Show the code as a picture"), code, "picture")),
+                      text=shown)
+
+    def over():
+        from ... import team
+
+        if team.current() is not node:
+            return tr("The room is closed on this computer.")
+        if session.room_code(node) != shown:
+            return tr("The room has a new code. It is in the room panel.")
+        return ""
+
+    block.over = over
+    return block
 
 
 def _show_room(plugin, parent, plan, who):
