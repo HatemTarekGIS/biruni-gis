@@ -266,8 +266,9 @@ class World:
                         self.agreed[slot]["remark"] = v["remark"]
             else:           # offered again and left: the latest word is "later", an earlier refusal is over
                 self.refused = None
-                for v in self.agreed.values():
-                    v.pop("remark", None)
+                for slot, v in self.agreed.items():
+                    if slot in self.here:       # of a feature deleted here nothing new was shown
+                        v.pop("remark", None)
             return
         value = self.waiting[key]
         if choice is None:
@@ -378,6 +379,7 @@ class World:
                    f"nothing waits in the record but the oracle has {self.waiting}, column {self.column_waits}")
             return
         where = f"answering {len(self.log)}"
+        self.at_plan = set(self.here) | self.born       # what the waiting column can still be answered for
         plan = record.waiting_plan(self.path, "t", "diwan", work)
         got = {}
         for g in plan.groups():

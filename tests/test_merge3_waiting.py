@@ -437,10 +437,30 @@ def pasted_and_the_original_deleted():
             check(not kinds, f"{choice}: and asks nothing ({kinds})")
 
 
+def a_feature_taken_back_with_a_new_column():
+    """A feature deleted here and restored by the same answer that takes the column: its cell is agreed too."""
+    p = file("back_col")
+    c = export(p)
+    edit_copy(c, put(1, "remark", "from the field", create=True))
+    edit_copy(c, put(2, "remark", "another"))
+    edit_copy(c, put(1, "owner", "seen there"))
+    edit_copy(p, remove(1))
+    bring(p, c, {"GONE_HERE": THEIRS, "NEW_COLUMN": THEIRS})
+    rows_ = main_rows(p)
+    check(rows_.get(1, {}).get("remark") == "from the field", f"restored with its cell ({rows_.get(1)})")
+    edit_copy(p, put(1, "remark", "office"))
+    kinds, _a = bring(p, c)
+    check(not kinds and main_rows(p)[1]["remark"] == "office", f"only the office changed it: no question ({kinds})")
+    edit_copy(c, put(1, "remark", "field again"))
+    kinds, _a = bring(p, c)
+    check(kinds == {"FIELD": 1}, f"now both did: asked ({kinds})")
+
+
 if __name__ == "__main__":
     for one in (a_value_that_waits, refused_is_remembered, other_columns_of_a_waiting_feature, a_new_feature_that_waits,
                 deletions_that_wait, a_column_that_waits, a_waiting_ticket_is_not_pruned, a_column_added_in_the_copy,
                 a_column_refused_first, the_same_column_on_both_sides, a_column_left_out_at_export, a_renamed_column,
-                renamed_while_a_question_waits, a_renamed_column_that_cannot_be_told, pasted, pasted_and_the_original_deleted):
+                renamed_while_a_question_waits, a_renamed_column_that_cannot_be_told, pasted, pasted_and_the_original_deleted,
+                a_feature_taken_back_with_a_new_column):
         section(one)
     done()
