@@ -130,6 +130,7 @@ class Member:
                                               "view": [0, 0, 1000, 1000]}, timeout=40)
             except Exception as e:  # noqa: BLE001
                 errors.append(repr(e))
+                stop.wait(1)            # a member that could not join must not fill the memory with errors
                 continue
             now = time.time()
             if "members" in r:
