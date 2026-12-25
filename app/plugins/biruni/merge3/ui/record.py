@@ -72,7 +72,9 @@ class RunCard(QFrame):
             col.addWidget(plain(tr("Partly undone: Undo takes what is left."), "QuestionNote"))
         if getattr(run, "undone", False):
             col.addWidget(plain(tr("Undone"), "QuestionNote"))
-        elif can_undo and not getattr(run, "is_undo", False):     # done again by bringing the copy back
+        # an undo that removed added features is not taken back here: the copy has been told to offer them again, and
+        # bringing it back is how they return (once)
+        elif can_undo and not (getattr(run, "is_undo", False) and (getattr(run, "counts", None) or {}).get("delete")):
             row = QHBoxLayout()
             self.button = button(tr("Undo"), "Secondary", self._press)
             row.addWidget(self.button)

@@ -736,6 +736,11 @@ def apply_return(path, table, plan, who, feedback=None, patch=None):
     except Exception as e:  # noqa: BLE001 - the data is written; what failed is the note about it
         _log.exception("merge3: the record of a return failed")
         applied.warnings.append(f"record: {e}")
+    finally:
+        # the window stays open: nothing of it holds the ticket, so "Forget" works
+        made = getattr(plan, "ticket", None)
+        if made is not None:
+            made.shut()
     return applied
 
 
