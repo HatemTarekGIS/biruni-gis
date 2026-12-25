@@ -151,6 +151,7 @@ def a_pasted_feature():
     check(lyr.featureCount() == 7 and not totals["added"], f"and is not added twice ({totals})")
 
 
-for part in (a_value_that_waits, unsaved_edits_first, a_column_added_in_the_field, a_pasted_feature):
-    section(part)
-done()
+if __name__ == "__main__":
+    for part in (a_value_that_waits, unsaved_edits_first, a_column_added_in_the_field, a_pasted_feature):
+        section(part)
+    done()

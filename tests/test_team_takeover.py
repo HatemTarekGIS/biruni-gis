@@ -129,6 +129,10 @@ try:
     check(wait(lambda: status("Celine")["owners"]["2"] == "while Celine was away", 30), "and got what changed while away")
     command("Celine", op="edit", fid=3, owner="Celine is back")
     check(wait(lambda: status("Badr")["owners"]["3"] == "Celine is back", 30), "her edits reach the host again")
+    want = {"1": "Hana is back", "2": "while Celine was away", "3": "Celine is back", "4": "Hana just before the cut",
+            "5": "Celine just before the cut"}
+    for n in dirs:       # her map was never saved after the change of host: it opened the files from before
+        check(wait(lambda: status(n)["owners"] == want, 30), f"in the end {n}'s map has every change")
 finally:
     for name, p in procs.items():
         if p.poll() is None:

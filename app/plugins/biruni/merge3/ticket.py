@@ -52,6 +52,7 @@ class Entry:
     main_hash: bytes
     born: bool
     base: object = None           # a State in the main file's terms, for what a return left (else None)
+    row: object = None            # the main row as the last return stored it (identity without a row number)
 
 
 @dataclass
@@ -133,6 +134,10 @@ class Ticket:
             all_names = (list(names) if names is not None else sorted(was.a)) if was is not None else []
             out[uid] = Entry(uid, mf, cf, values.digest(image, sent),
                              first.get(uid) if was is None else values.digest(was, all_names), bool(born), was)
+        if _has_rows(self.con, n):
+            for uid, state in self.con.execute(f"SELECT uid, state FROM row_{int(n)} ORDER BY run"):
+                if uid in out:
+                    out[uid].row = spool.loads(state)
         return out
 
     def columns(self, n):
@@ -216,6 +221,7 @@ def make(main_path, road, tables, copy, to="", pipeline="", by="", limits=intake
 def _make_table(con, n, spec, reader):
     con.executescript(_PER_TABLE.format(n=n))
     names, sent = spec["names"], spec["sent"]
+    spec = dict(spec, idnames=list(names))          # the columns main_hash is made of, for good
     batch = []
     for uid, main_fid, state in spec["rows"]:
         batch.append((n, str(uid), main_fid, values.digest(state, names)))
@@ -323,11 +329,18 @@ def forget(main_path, ticket_id):
     return path is None or not os.path.exists(path)
 
 
-def close(ticket, run_id, seen, columns=()):
+def _has_rows(con, n):
+    return con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (f"row_{int(n)}",)).fetchone() is not None
+
+
+def close(ticket, run_id, seen, stored=None, columns=()):
     """The copy came back: keep what it held (plan 3.11). ``seen``: [(table n, uid, main_fid, copy_fid, gone, born,
-    image State or None, base State or None)]; ``columns``: [(table n, name when the copy was made, column of the
-    copy, name now, how)]."""
+    image State or None, base State or None)]; ``stored``: {uid: the main row as it is stored}; ``columns``:
+    [(table n, name when the copy was made, column of the copy, name now, how)]. A run that is already there is not
+    added again."""
     con = ticket.con
+    if con.execute("SELECT 1 FROM r4_runs WHERE run_id=?", (run_id,)).fetchone():
+        return
     with con:
         run = con.execute("INSERT INTO r4_runs (run_id, at) VALUES (?, ?)", (run_id, time.time())).lastrowid
         for n, uid, main_fid, copy_fid, gone, born, image, base in seen:
@@ -335,6 +348,11 @@ def close(ticket, run_id, seen, columns=()):
                         (run, uid, main_fid, copy_fid, int(gone), int(born), None if image is None else image.g,
                          None if image is None else spool.dumps(image.a),
                          None if base is None else spool.dumps(base)))
+            state = (stored or {}).get(uid)
+            if state is not None:
+                con.execute(f"CREATE TABLE IF NOT EXISTS row_{int(n)} (run INTEGER NOT NULL, uid TEXT NOT NULL, "
+                            "state TEXT NOT NULL, PRIMARY KEY (run, uid))")
+                con.execute(f"INSERT OR REPLACE INTO row_{int(n)} VALUES (?,?,?)", (run, uid, spool.dumps(state)))
         con.execute(_COLUMNS)
         for n, orig, copy, now, how in columns:
             if not con.execute("SELECT 1 FROM r4_columns WHERE tbl=? AND orig=? AND copy=? AND now=? AND how=?",
@@ -345,7 +363,7 @@ def close(ticket, run_id, seen, columns=()):
     ticket.meta["state"] = "back"
 
 
-def settle(ticket, run_id, ops, columns=()):
+def settle(ticket, run_id, ops, columns=(), stored=None):
     """A question that waited was decided: the ticket learns it, under the run that decided. ``ops``:
     ("row", n, uid, main fid, copy fid, born, image, base, names that were decided ("" the shape) or None: all),
     ("cell", n, uid, main fid, column, value, is it a column of the main file), ("gone", n, uid, born)."""
@@ -389,7 +407,7 @@ def settle(ticket, run_id, ops, columns=()):
         pending[(n, uid)] = (main_fid, copy_fid, born, image, base)
     seen += [(n, uid, mf, cf, False, born, image, base) for (n, uid), (mf, cf, born, image, base) in pending.items()]
     if seen or columns:
-        close(ticket, run_id, seen, columns)
+        close(ticket, run_id, seen, stored, columns)
 
 
 def set_waiting(ticket, count):
@@ -408,10 +426,29 @@ def reopen(ticket, run_id):
                 con.execute("DELETE FROM r4_columns WHERE run=?", (run,))
             for n, _name, _info in ticket.tables:
                 con.execute(f"DELETE FROM seen_{int(n)} WHERE run=?", (run,))
+                if _has_rows(con, n):
+                    con.execute(f"DELETE FROM row_{int(n)} WHERE run=?", (run,))
             con.execute("DELETE FROM r4_runs WHERE n=?", (run,))
         if con.execute("SELECT COUNT(*) FROM r4_runs").fetchone()[0] == 0:
             con.execute("INSERT OR REPLACE INTO r4_ticket VALUES ('state', 'out')")
             ticket.meta["state"] = "out"
+
+
+def reopen_rows(ticket, run_id, changed, added):
+    """Part of a run was undone. ``changed``: uids whose change or deletion went back: what that run saw of them is
+    forgotten. ``added``: uids of features the run added that are removed again: forgotten altogether, so that
+    the copy offers them again."""
+    con = ticket.con
+    with con:
+        runs = [r for (r,) in con.execute("SELECT n FROM r4_runs WHERE run_id=?", (run_id,))]
+        for n, _name, _info in ticket.tables:
+            tables = [f"seen_{int(n)}"] + ([f"row_{int(n)}"] if _has_rows(con, n) else [])
+            for table in tables:
+                for uid in added:
+                    con.execute(f"DELETE FROM {table} WHERE uid=?", (uid,))
+                for uid in changed:
+                    for run in runs:
+                        con.execute(f"DELETE FROM {table} WHERE run=? AND uid=?", (run, uid))
 
 
 def prune(main_path, now=None):

@@ -611,6 +611,44 @@ class CodeNeeded(Exception):
         self.wrong = wrong
 
 
+def use_current_files(st, layers, folder):
+    """Following a new host gives this computer a fresh copy of the room's files. When the project was then closed
+    without saving, it still names the files from before, while the room's stream goes on from the fresh ones: the
+    changes between the two were missing from the map for good. A layer that still names a file the room left is pointed
+    at the one that took its place; one that was moved to any other file since is left alone."""
+    from .node import noted_path
+
+    current = st.get("current_files")
+    if current:
+        for key, lyr in layers.items():
+            note = current.get(key) or {}
+            if noted_path(folder, lyr.source().split("|")[0]) not in (note.get("before") or []):
+                continue
+            path, before = os.path.join(folder, note["now"]), lyr.source()
+            table = (st.get("layers", {}).get(key) or {}).get("table", "")
+            if os.path.isfile(path):
+                lyr.setDataSource(path.replace("\\", "/") + "|layername=" + table, lyr.name(), "ogr")
+                if lyr.isValid():
+                    continue
+                lyr.setDataSource(before, lyr.name(), "ogr")
+            if st.get("role") != "host":
+                st.put("sid", "copy again")          # no stream has this name: the room is joined in full
+        return
+    if st.get("role") == "host":
+        return
+    # a room followed by a version that kept no such note: a copy newer than the one the map shows
+    data = os.path.join(folder, "data")
+    try:
+        copies = sorted(d for d in os.listdir(data) if os.path.isfile(os.path.join(data, d, "versions.json")))
+    except OSError:
+        return
+    if copies:
+        newest = os.path.normcase(os.path.realpath(os.path.join(data, copies[-1]))) + os.sep
+        if any(not os.path.normcase(os.path.realpath(lyr.source().split("|")[0])).startswith(newest)
+               for lyr in layers.values()):
+            st.put("sid", "copy again")
+
+
 def reopen(prj=None, code=None):
     """The current map belongs to a room: follow it again. Returns the node, or None.
     Raises CodeNeeded when the room's saved code cannot be read here (or ``code``, given by the user, is not the room's)."""
@@ -643,6 +681,7 @@ def reopen(prj=None, code=None):
     keys = codes.RoomKeys(code)
     if not st.get("tag"):
         st.put("tag", keys.tag)             # so that a code typed later can be checked against the room
+    use_current_files(st, layers, os.path.dirname(prj.fileName()))
     node = Node(st, keys, identity())
     node.attach_layers(layers)
     set_current(node)

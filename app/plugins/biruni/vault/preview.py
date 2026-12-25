@@ -64,6 +64,7 @@ def dialog_qss(t):
 #VaultDialog QPushButton#VaultPrimary {{ background: {t['accent']}; color: {t['accent_text']}; border: none;
     font-weight: 600; }}
 #VaultDialog QPushButton#VaultPrimary:hover {{ background: {t['accent_hover']}; }}
+#VaultDialog QPushButton#VaultPrimary:disabled {{ background: {t['mid']}; color: {t['text_disabled']}; }}
 #VaultDialog QFrame#VaultMapFrame {{ border: 1px solid {t['border']}; border-radius: 10px; background: {t['base']}; }}
 """
 

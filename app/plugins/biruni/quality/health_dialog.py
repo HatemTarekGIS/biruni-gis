@@ -31,7 +31,7 @@ def health_qss(t):
 #BiruniHealth QPushButton#HealthPrimary {{ background: {t['accent']}; color: {t['accent_text']}; border: none;
     border-radius: 6px; padding: 6px 16px; font-weight: 600; }}
 #BiruniHealth QPushButton#HealthPrimary:hover {{ background: {t['accent_hover']}; }}
-#BiruniHealth QPushButton#HealthPrimary:disabled {{ background: {t['mid']}; }}
+#BiruniHealth QPushButton#HealthPrimary:disabled {{ background: {t['mid']}; color: {t['text_disabled']}; }}
 """
 
 

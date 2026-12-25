@@ -44,6 +44,14 @@ def rtl_labels(root):
             lab.setAlignment(side.AlignRight | side.AlignAbsolute | (a & side.AlignVertical_Mask))
 
 
+def fit_rail(rail, least):
+    """A list of sections at the side of a window: as wide as its longest name in this language, never scrolled
+    sideways. Call it after the window's style sheet is set (the rows' padding counts)."""
+    rail.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    rail.ensurePolished()
+    rail.setFixedWidth(max(least, rail.sizeHintForColumn(0) + 2 * rail.frameWidth() + 24))
+
+
 def fit_narrow(root):
     """Lets a form live in a dock of any width: a label goes above its field when both do not fit, and a list or a tick
     box may be narrower than its longest text (the whole text is then in its tip) instead of pushing the form out of sight."""

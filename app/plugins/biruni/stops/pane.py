@@ -45,6 +45,7 @@ def pane_qss(t):
 #StopsPane QPushButton:disabled {{ color: {t['text_disabled']}; }}
 #StopsPane QPushButton#GpsPrimary {{ background: {t['accent']}; color: {t['accent_text']}; border: none; font-weight: 600; }}
 #StopsPane QPushButton#GpsPrimary:hover {{ background: {t['accent_hover']}; }}
+#StopsPane QPushButton#GpsPrimary:disabled {{ background: {t['mid']}; color: {t['text_disabled']}; }}
 #StopsPane QPushButton#Danger:hover {{ border-color: {t['danger']}; color: {t['danger']}; }}
 #StopsPane QLabel#CardTitle {{ font-weight: 600; color: {t['text']}; }}
 #StopsPane QLabel#FieldKey {{ color: {t['text_dim']}; }}

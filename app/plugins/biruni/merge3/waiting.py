@@ -73,6 +73,21 @@ def _waits(rows, held):
     return {r[3] for r in open_}
 
 
+def names(payload):
+    """{key of an answered waiting plan's patch: the name of its feature}."""
+    out = {}
+    for wid, item in payload["deciding"].items():
+        data = item["data"]
+        for key in item["writes"]:
+            if key[0] == "c":
+                ident = data["cells"][key[2]][1]
+            else:
+                ident = data["key"] if isinstance(data["key"], str) else None
+            if isinstance(ident, str) and not ident.startswith("new:"):
+                out[key] = ident
+    return out
+
+
 def holds_of(plan):
     """-> Holds of a plan as it is answered now."""
     out = Holds()
@@ -419,7 +434,8 @@ class WaitingSource(planning.Source):
     def _column(self, wid, data, cells):
         name = data["name"]
         here = name in self.main.names
-        self.gone_cells.update((wid, i) for i, (_c, f, row) in enumerate(cells) if row is None and f is not None)
+        # gone, or not to be told apart (merge3.identity): nothing is agreed about such a cell
+        self.gone_cells.update((wid, i) for i, (_c, _f, row) in enumerate(cells) if row is None)
         if not here and name not in [c.name for c in self.new_columns]:
             self.new_columns.append(model.Field(name, data["type"]))
         used = 0
@@ -442,7 +458,7 @@ class WaitingSource(planning.Source):
             used += 1
             self._put(key, Merged(ASK if questions else SAME, ours.copy(), [], questions), ours, ours, theirs,
                       str(values.canon(value))[:60], fid, "", wid, [q.id for q in questions])
-        if not used:
+        if not used and not any(f is None for _c, f, _row in cells):     # else it waits for the copy
             self.moot.append(wid)
 
 
@@ -471,7 +487,7 @@ def _decided(plan):
     for wid, run_id, data in source.items:
         item = {"wid": wid, "run": run_id, "data": data, "answered": [], "left": [], "writes": [], "choices": {},
                 "column": None, "moot": wid in source.moot, "cells": [],
-                "gone": {i for w, i in source.gone_cells if w == wid},
+                "gone": sorted(i for w, i in source.gone_cells if w == wid),
                 "here": data["kind"] == "column" and source.rename.get(data["name"], data["name"]) in source.main.names}
         out[wid] = item
         if data["kind"] == "column":
@@ -602,7 +618,7 @@ def _settle_column(con, wid, item, applied, ops, cols, n):
     return not item["left"]
 
 
-def finish(target, part):
+def finish(target, part, stored=None):
     """The ticket's part of ``note``: what was decided is remembered, and a ticket with waiting questions is kept."""
     if not part or not part.get("ticket"):
         return
@@ -610,7 +626,7 @@ def finish(target, part):
     if made is None:
         return
     try:
-        ticket.settle(made, part.get("run_id", ""), part["ops"], part["cols"])
+        ticket.settle(made, part.get("run_id", ""), part["ops"], part["cols"], stored)
         ticket.set_waiting(made, part.get("waiting", 0))
     finally:
         made.shut()

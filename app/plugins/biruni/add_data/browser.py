@@ -9,11 +9,11 @@ Ticking an item puts it in the "Ready to add" list; dragging items onto that lis
 import os
 
 from qgis.core import QgsMimeDataUtils, QgsProject, QgsSettings
-from qgis.PyQt.QtCore import QDir, QMimeData, QSize, QStandardPaths, Qt, QUrl
+from qgis.PyQt.QtCore import QDir, QEvent, QMimeData, QSize, QStandardPaths, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QFont
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
                                  QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QSplitter,
-                                 QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                                 QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import icons
 from ..i18n import format_number, tr
@@ -91,10 +91,41 @@ class DataTree(QTreeWidget):
         self.setIconSize(QSize(18, 18))
         self.setAllColumnsShowFocus(True)
         h = self.header()
-        h.setStretchLastSection(True)
-        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        h.resizeSection(0, 240)
-        h.resizeSection(1, 110)
+        h.setStretchLastSection(False)       # stretched, it would never go under the default width
+        h.setMinimumSectionSize(48)
+        h.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self._fit = QTimer(self)
+        self._fit.setSingleShot(True)
+        self._fit.setInterval(0)
+        self._fit.timeout.connect(self.fit_columns)
+        for sig in (self.model().rowsInserted, self.model().dataChanged, self.model().modelReset):
+            sig.connect(self._fit_soon)
+
+    def _fit_soon(self, *_a):
+        self._fit.start()
+
+    def resizeEvent(self, e):  # noqa: N802
+        super().resizeEvent(e)
+        self._fit_soon()
+
+    def fit_columns(self):
+        """The name is shown whole first, then the kind; the details take what is left (their tooltip has them whole).
+        The list never scrolls sideways."""
+        room = self.viewport().width()
+        kind = min(max(self.sizeHintForColumn(1), self.header().sectionSizeHint(1)), room // 3)
+        name = min(max(self.sizeHintForColumn(0), 120), room - kind - 60)
+        if name > 48:
+            for column, width in enumerate((name, kind, room - name - kind)):
+                if self.columnWidth(column) != width:
+                    self.setColumnWidth(column, width)
+
+    def viewportEvent(self, e):  # noqa: N802
+        if e.type() == QEvent.Type.ToolTip:         # details that do not fit are read here
+            i = self.indexAt(e.pos())
+            if i.isValid() and i.column() == 2 and self.visualRect(i).width() < self.sizeHintForIndex(i).width():
+                QToolTip.showText(e.globalPos(), str(i.data() or ""), self.viewport())
+                return True
+        return super().viewportEvent(e)
 
     def mimeTypes(self):  # noqa: N802
         return ["application/x-vnd.qgis.qgis.uri", "text/uri-list"]
@@ -253,7 +284,7 @@ class Browser(QWidget):
             f.setPointSizeF(max(7.0, f.pointSizeF() - 0.5))
             head.setFont(f)
             for label, path, ic in rows:
-                it = QListWidgetItem(icons.icon(ic, t["accent"] if ic != "history" else t["icon"]), label,
+                it = QListWidgetItem(icons.icon(ic, t["accent"] if ic != "history" else t["icon"], soft=True), label,
                                      self.places)
                 it.setData(ROLE, path)
                 it.setToolTip(path if path != RECENT_PLACE else label)
@@ -419,7 +450,7 @@ class Browser(QWidget):
         self.rows[rid] = {"type": kind_of_row, "path": path, "item": item, "loaded": False, "unreadable": False}
         row = QTreeWidgetItem([name, kind_text, details])
         row.setData(0, ROLE, rid)
-        row.setIcon(0, icons.icon(icon, colour))
+        row.setIcon(0, icons.icon(icon, colour, soft=True))
         row.setToolTip(0, path)
         flags = row.flags()
         if kind_of_row in ("file", "container", "layer"):
@@ -554,12 +585,12 @@ class Browser(QWidget):
             self.known[(it["provider"], it["uri"])] = it
             row.setText(1, kind_name(it["kind"]))
             row.setText(2, short_details(it))
-            row.setIcon(0, icons.icon(icon_name(it["kind"]), tint(it["kind"], dark)))
+            row.setIcon(0, icons.icon(icon_name(it["kind"]), tint(it["kind"], dark), soft=True))
             return
         # several layers in one file (a KML with folders, a DXF of points and lines …): a container
         d["type"] = "container"
         d["loaded"] = True
-        row.setIcon(0, icons.icon("database", tint("project", dark)))
+        row.setIcon(0, icons.icon("database", tint("project", dark), soft=True))
         row.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator)
         self._layer_rows(row, readable)
         row.setText(2, tr("{n} layers").format(n=format_number(len(readable), 0)))

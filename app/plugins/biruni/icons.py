@@ -427,8 +427,9 @@ class _SvgEngine(QIconEngine):
 class _DuotoneEngine(QIconEngine):
     """Lazy duotone SVG engine: swaps stroke width and 16% fill once per rendered size and caches pixmaps."""
 
-    def __init__(self, template, ink, accent, active, disabled):
+    def __init__(self, template, ink, accent, active, disabled, soft=False):
         super().__init__()
+        self.soft = soft
         self.template = template
         self.ink = ink
         self.accent = accent
@@ -443,7 +444,7 @@ class _DuotoneEngine(QIconEngine):
             sw = _stroke_for_size(logical_side)
             if mode == QIcon.Mode.Disabled:
                 ink_c, acc_c, fill_c = self.disabled, self.disabled, "none"
-            elif mode == QIcon.Mode.Selected:
+            elif mode == QIcon.Mode.Selected and not self.soft:
                 ink_c, acc_c, fill_c = "#FFFFFF", "#FFFFFF", "none"
             elif state == QIcon.State.On:
                 ink_c, acc_c = self.active, self.accent
@@ -477,7 +478,7 @@ class _DuotoneEngine(QIconEngine):
         return [QSize(s, s) for s in _SIZES]
 
     def clone(self):
-        return _DuotoneEngine(self.template, self.ink, self.accent, self.active, self.disabled)
+        return _DuotoneEngine(self.template, self.ink, self.accent, self.active, self.disabled, self.soft)
 
 
 def forget_pictures():
@@ -501,15 +502,18 @@ def _build_mono_engine(name, color, disabled, active):
     return _SvgEngine(svgs)
 
 
-def icon(name, color, disabled=None, active=None):
-    """QIcon for ``name`` drawn in ``color`` (+ optional disabled/active colours)."""
+def icon(name, color, disabled=None, active=None, soft=False):
+    """QIcon for ``name`` drawn in ``color`` (+ optional disabled/active colours).
+
+    ``soft``: for a list whose chosen row is a light wash (accent_soft), not the accent: the drawing keeps its colours
+    there; otherwise a chosen row draws it white."""
     duo = duotone_enabled()
     resolved = resolve_alias(name) if duo else name
     rtl = _is_rtl()
     theme_mode = _INK_TO_MODE.get((color or "").lower()) if duo else None
     use_duo = theme_mode is not None
     key = (name, color, disabled, active, use_duo, rtl if use_duo else False,
-           _roles_gen if use_duo else 0, _aliases_gen if duo else 0)
+           _roles_gen if use_duo else 0, _aliases_gen if duo else 0, soft)
     if key in _cache:
         return _cache[key]
 
@@ -523,7 +527,7 @@ def icon(name, color, disabled=None, active=None):
                 accent_c = t["brass"] if role == "brass" else t["accent"]
                 active_c = active or t["accent"]
                 disabled_c = disabled or t["icon_disabled"]
-                engine = _DuotoneEngine(template, color, accent_c, active_c, disabled_c)
+                engine = _DuotoneEngine(template, color, accent_c, active_c, disabled_c, soft)
         except Exception as exc:
             _warn_once(f"duo:{resolved}", f"duotone build failed for '{resolved}' ({exc!r}); using monochrome fallback")
             engine = None

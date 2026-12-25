@@ -80,9 +80,10 @@ def panel_qss(t):
 #BiruniGps QPushButton#GpsPrimary {{ background: {t['accent']}; color: {t['accent_text']}; border: none;
     border-radius: 6px; padding: 7px 14px; font-weight: 600; }}
 #BiruniGps QPushButton#GpsPrimary:hover {{ background: {t['accent_hover']}; }}
+#BiruniGps QPushButton#GpsPrimary:disabled {{ background: {t['mid']}; color: {t['text_disabled']}; }}
 #BiruniGps QPushButton#GpsRecord {{ background: {danger}; color: {t['accent_text']}; border: none; border-radius: 6px;
     padding: 7px 14px; font-weight: 600; }}
-#BiruniGps QPushButton#GpsRecord:disabled {{ background: {t['mid']}; }}
+#BiruniGps QPushButton#GpsRecord:disabled {{ background: {t['mid']}; color: {t['text_disabled']}; }}
 """
 
 

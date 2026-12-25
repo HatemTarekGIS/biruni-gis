@@ -4,13 +4,17 @@
 before they write, so "it changed since it was compared" is found feature by feature. Only the columns a
 Patch.sets item lists are written."""
 import datetime as dt
+import logging
 import os
 import re
 import shutil
+import uuid
 from dataclasses import dataclass, field
 
-from . import Cancelled, intake, model, shape, values
+from . import Cancelled, identity, intake, model, shape, values
 from .model import Field, Stamp, State
+
+_log = logging.getLogger("biruni.merge3")
 
 SLICE = 2000
 _BUSY = set()                     # one merge per target at a time in this program
@@ -33,6 +37,18 @@ class Applied:
     uids: dict = field(default_factory=dict)        # {key: uid} of the added rows of a Diwan file
     warnings: list = field(default_factory=list)
     waiting: object = None                          # what the ticket has to learn (merge3.waiting.finish)
+    stored: dict = field(default_factory=dict)      # {key: State} as the rows are stored after writing
+
+
+def tell(text):
+    """A failure nobody is waiting for (a save the user made) is said in the window of the program."""
+    try:
+        from qgis.utils import iface
+
+        if iface is not None:
+            iface.messageBar().pushWarning("Biruni", text)
+    except Exception:  # noqa: BLE001
+        _log.warning("merge3: a warning could not be shown", exc_info=True)
 
 
 def digest(state, names):
@@ -170,9 +186,13 @@ def _check(feedback, done=0, total=0):
             feedback.setProgress(100.0 * done / total)
 
 
-def apply_ogr(path, table, patch, run, feedback=None, keep=3):
+def apply_ogr(path, table, patch, run, feedback=None, keep=3, run_id="", before_commit=None):
     """One OGR transaction after a file copy (the newest ``keep`` are kept). -> Applied. Meant for a background
-    job; its time grows with the patch. Raises Stale or Cancelled with the file as it was."""
+    job; its time grows with the patch. Raises Stale or Cancelled with the file as it was.
+
+    The added rows get their uids inside the transaction (``Applied.uids``). ``run_id``: kept in the file by the
+    same transaction, so that it can be asked later whether it happened (``committed``).
+    ``before_commit(born {key: fid}, uids {key: uid})`` may raise: nothing is written then."""
     from osgeo import gdal, ogr
 
     from ..diwan.store import Diwan
@@ -201,6 +221,7 @@ def apply_ogr(path, table, patch, run, feedback=None, keep=3):
                 raise Stale("The file is in use. Nothing was changed.")
             lyr = ds.GetLayerByName(table)
             touched, added = [], []
+            wanted = getattr(patch, "fids", None) or {}
             ds.StartTransaction()
             try:
                 for column in patch.columns:
@@ -227,6 +248,9 @@ def apply_ogr(path, table, patch, run, feedback=None, keep=3):
                     for name, v in after.a.items():
                         if v is not None:
                             _set_field(feat, _index(defn, name), v)
+                    old = wanted.get(new_key)
+                    if old is not None and lyr.GetFeature(old) is None:     # an undo: the row number it had
+                        feat.SetFID(old)
                     lyr.CreateFeature(feat)
                     added.append((new_key, feat.GetFID()))
                     touched.append(feat.GetFID())
@@ -239,30 +263,83 @@ def apply_ogr(path, table, patch, run, feedback=None, keep=3):
                     done += 1
                     if not done % 500:
                         _check(feedback, done, total)
+                born = dict(added)
+                # an undo puts a feature back under its own identity
+                uids = {k: k if isinstance(k, str) else str(uuid.uuid4()) for k, _f in added}
+                _identify(ds, table, born, uids, run_id)
+                if before_commit is not None:
+                    before_commit(born, uids)
                 _check(feedback)
                 ds.CommitTransaction()
-            except BaseException:
+            except BaseException as e:
                 ds.RollbackTransaction()
+                feat = lyr = ds = None   # noqa: F841
+                _remove(applied.backup)     # of a file that was not changed: it would push out a real one
+                if isinstance(e, RuntimeError):
+                    _log.warning("merge3: writing failed", exc_info=True)
+                    raise Stale("The file is in use by another program or cannot be written. Nothing was changed.") \
+                        from None
                 raise
             finally:
                 feat = lyr = ds = None   # noqa: F841
             counts.update(add=len(patch.adds), change=len(patch.sets), delete=len(patch.dels))
-            applied.born = dict(added)
+            applied.born, applied.uids = born, uids
             try:                        # the data is written: what follows must not call it a failure
-                with d.con:
-                    for new_key, fid in added:
-                        if isinstance(new_key, str):      # an undo puts a feature back under its own identity
-                            d.con.execute("DELETE FROM diwan_ids WHERE table_name=? AND (fid=? OR uid=?)",
-                                          (table, fid, new_key))
-                            d.con.execute("INSERT INTO diwan_ids VALUES (?, ?, ?)", (table, fid, new_key))
                 d.reconcile(table, run.by, f"import:{run.fmt}", fids=touched)
-                applied.uids = {new_key: d.uid_of(table, fid) for new_key, fid in added}
             except Exception as e:      # noqa: BLE001
+                _log.exception("merge3: the history of a return failed")
                 applied.warnings.append(f"history: {e}")
+            try:
+                main = OgrTable(path, table)
+                try:
+                    keys = {fid: k for k, fid, *_ in patch.sets}
+                    keys.update({fid: k for k, fid in born.items()})
+                    applied.stored = {keys[fid]: s for fid, s in main.get(list(keys)).items()}
+                finally:
+                    main.close()
+            except Exception:           # noqa: BLE001 - the record then says what was to be written
+                _log.warning("merge3: the written rows could not be read back", exc_info=True)
         _prune_backups(path, keep, applied.backup)
         return applied
     finally:
         _BUSY.discard(key)
+
+
+def _remove(path):
+    try:
+        if path:
+            os.remove(path)
+    except OSError:
+        pass
+
+
+def _identify(ds, table, born, uids, run_id):
+    """The uids of the added rows and the mark of the run, in the transaction of the data itself."""
+    def text(v):
+        return "'" + str(v).replace("'", "''") + "'"
+
+    for key, fid in born.items():
+        ds.ExecuteSQL(f"DELETE FROM diwan_ids WHERE table_name={text(table)} AND (fid={int(fid)} OR "
+                      f"uid={text(uids[key])})")
+        ds.ExecuteSQL(f"INSERT INTO diwan_ids VALUES ({text(table)}, {int(fid)}, {text(uids[key])})")
+    if run_id:
+        ds.ExecuteSQL("CREATE TABLE IF NOT EXISTS diwan_merge_done (run_id TEXT PRIMARY KEY)")
+        ds.ExecuteSQL(f"INSERT INTO diwan_merge_done VALUES ({text(run_id)})")
+
+
+def committed(path, run_id):
+    """True when the transaction of ``run_id`` happened."""
+    import sqlite3
+
+    con = sqlite3.connect(path, timeout=30)
+    try:
+        return con.execute("SELECT 1 FROM diwan_merge_done WHERE run_id=?", (run_id,)).fetchone() is not None
+    except sqlite3.OperationalError as e:
+        if "no such table" in str(e):
+            return False
+        raise
+    finally:
+        con.close()
 
 
 def _index(defn, name):
@@ -449,9 +526,8 @@ def _same_new(state, after):
 def apply_layer(layer, patch, run, feedback=None):
     """One edit command on the window thread, in slices of 2,000; the layer stays in edit mode. -> Applied.
     The window stays alive between slices (processEvents), so the caller shows a modal progress whose Cancel is
-    ``feedback``. An error or Cancel undoes the whole command. ``run.saved(written, born)`` is called when the
-    user saves the layer, with only what is really in the saved data (an Undo before Save is seen); nothing is
-    recorded when the edits are discarded."""
+    ``feedback``. An error or Cancel undoes the whole command. ``run.saved(job)`` is called when the user saves the
+    layer, with what is really in the saved data (see _Pending); nothing is recorded when the edits are discarded."""
     from qgis.core import QgsField, QgsVectorLayerUtils
     from qgis.PyQt.QtCore import QCoreApplication, QMetaType
 
@@ -519,6 +595,9 @@ def apply_layer(layer, patch, run, feedback=None):
             for new_key, after in patch.adds:
                 attrs = {at_index(n): qt_value(v) for n, v in after.a.items() if at_index(n) not in main.pk}
                 feat = QgsVectorLayerUtils.createFeature(layer, _qgs_geometry(after.g), attrs, context)
+                old = (getattr(patch, "fids", None) or {}).get(new_key)
+                if old is not None and len(main.pk) == 1 and not main.get([old]):   # an undo: the number it had
+                    feat.setAttribute(next(iter(main.pk)), old)
                 if not layer.addFeature(feat):
                     raise Stale("A feature cannot be added. Nothing was changed.")
                 new_ids.append((new_key, feat.id()))
@@ -535,7 +614,7 @@ def apply_layer(layer, patch, run, feedback=None):
         counts.update(add=len(patch.adds), change=len(patch.sets), delete=len(patch.dels))
         applied.born = dict(new_ids)
         if run.saved is not None:
-            _Pending(layer, patch, run)
+            _Pending(layer, patch, run, new_ids)
         return applied
     except BaseException:
         if started:
@@ -546,25 +625,118 @@ def apply_layer(layer, patch, run, feedback=None):
 
 
 class _Pending:
-    """Waits for the user's Save or Discard of a layer a return was written into."""
+    """Waits for the user's Save or Discard of a layer a return was written into.
+
+    What is in the data is learnt from the data, never from row numbers or from the values that were meant: the
+    features added are followed from their temporary ids to the stored ones, and every row is read back as it was
+    stored. ``run.saved`` (an object) may have ``planned(job)``, called before the save writes anything, and is
+    called with the job: {"born" {key: fid}, "stored" {key: State}, "taken" set of keys settled in the data,
+    "vanished" keys whose row the user deleted, "mine" {key: columns the user corrected}, "meta" {key: dict}}."""
 
     held = set()
 
-    def __init__(self, layer, patch, run):
-        self.layer, self.patch, self.run, self.added = layer, patch, run, []
-        layer.committedFeaturesAdded.connect(self._added)
-        layer.afterCommitChanges.connect(self._saved)
-        layer.afterRollBack.connect(self._drop)
-        layer.willBeDeleted.connect(self._drop)
+    def __init__(self, layer, patch, run, temps=()):
+        self.layer, self.patch, self.run = layer, patch, run
+        self.temps = dict(temps)                    # {key: temporary id} of the added features
+        self.final = {}                             # {temporary id: id in the data}
+        self.removed, self.wrote = set(), False
+        self.buffer, self.committing, self._gone = {}, False, None
+        self._signals = ((layer.beforeCommitChanges, self._before), (layer.featureDeleted, self._deleted),
+                         (layer.featureAdded, self._renamed), (layer.committedFeaturesRemoved, self._removed_ids),
+                         (layer.committedFeaturesAdded, self._wrote), (layer.committedAttributeValuesChanges, self._wrote),
+                         (layer.committedGeometriesChanges, self._wrote), (layer.afterCommitChanges, self._saved),
+                         (layer.afterRollBack, self._rolled_back), (layer.willBeDeleted, self._rolled_back))
+        for signal, slot in self._signals:
+            signal.connect(slot)
         _Pending.held.add(self)
 
-    def _added(self, _layer_id, features):
-        self.added += [f.id() for f in features]
+    def live(self):
+        """True while something of this return still waits in the edit buffer (not after an Undo of it)."""
+        try:
+            edits = self.layer.editBuffer()
+            if edits is None:
+                return False
+            added = edits.addedFeatures()
+            if any(t in added for t in self.temps.values()) or self.wrote or self.removed:
+                return True
+            deleted = set(edits.deletedFeatureIds())
+            if any(fid in deleted for _k, fid, _b in self.patch.dels):
+                return True
+            main = LayerTable(self.layer)
+            now = main.get([fid for _k, fid, *_ in self.patch.sets])
+            return any(not identity.is_back("set", before, after, now.get(fid))
+                       for _k, fid, before, after, _c in self.patch.sets)
+        except Exception:  # noqa: BLE001 - when in doubt it waits
+            _log.warning("merge3: the edit buffer could not be read", exc_info=True)
+            return True
+
+    # -- the signals of one save ------------------------------------------------------------------------------------
+    def _columns(self, main):
+        """[(name, length, precision)] of identity.like: not the columns a save rewrites."""
+        out = []
+        for name in main.names:
+            i = main.index[name]
+            if not self.layer.defaultValueDefinition(i).applyOnUpdate():
+                f = self.layer.fields()[i]
+                out.append((name, max(f.length(), 0), max(f.precision(), 0)))
+        return out
+
+    def _before(self, *_args):
+        self.committing = True
+        try:
+            main = LayerTable(self.layer)
+            fids = [fid for _k, fid, *_ in self.patch.sets]
+            fids += [self.final.get(t, t) for t in self.temps.values()]
+            now = main.get(fids)
+            for k, fid, *_ in self.patch.sets:
+                if fid in now:
+                    self.buffer[k] = now[fid]
+            for k, temp in self.temps.items():
+                if self.final.get(temp, temp) in now:
+                    self.buffer[k] = now[self.final.get(temp, temp)]
+            planned = getattr(self.run.saved, "planned", None)
+            if planned is not None:
+                columns = self._columns(main)
+                counted = {}
+                for f in self.layer.dataProvider().getFeatures():
+                    text = identity.like(main.state(f), columns)
+                    counted[text] = counted.get(text, 0) + 1
+                expect = []
+                for kind, items in (("add", [(k, self.buffer[k]) for k in self.temps if k in self.buffer]),
+                                    ("set", [(k, self.buffer[k]) for k, *_ in self.patch.sets if k in self.buffer]),
+                                    ("del", [(k, b) for k, _f, b in self.patch.dels])):
+                    for key, state in items:
+                        text = identity.like(state, columns)
+                        expect.append((kind, key, text, counted.get(text, 0)))
+                planned(columns, expect)
+        except Exception:  # noqa: BLE001 - a slot of Qt: the save goes on
+            _log.exception("merge3: what a save is about to write could not be kept")
+
+    def _deleted(self, fid):
+        self._gone = fid if self.committing and fid < 0 else None
+
+    def _renamed(self, fid):
+        if self.committing and self._gone is not None:
+            self.final[self._gone] = fid
+        self._gone = None
+
+    def _removed_ids(self, _layer_id, ids):
+        self.removed |= set(ids)
+
+    def _wrote(self, *_args):
+        self.wrote = True
+
+    def _rolled_back(self):
+        if self.wrote or self.removed or self.final:       # part of it was saved before the discard
+            self._saved()
+            return
+        forget = getattr(self.run.saved, "discarded", None)
+        if forget is not None:
+            forget()
+        self._drop()
 
     def _drop(self):
-        for signal, slot in ((self.layer.committedFeaturesAdded, self._added),
-                             (self.layer.afterCommitChanges, self._saved), (self.layer.afterRollBack, self._drop),
-                             (self.layer.willBeDeleted, self._drop)):
+        for signal, slot in self._signals:
             try:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):
@@ -572,29 +744,114 @@ class _Pending:
         _Pending.held.discard(self)
 
     def _saved(self):
+        self.committing = False
         try:
-            main = LayerTable(self.layer)
-            fids = [fid for _k, fid, _b, _a, _c in self.patch.sets] + [fid for _k, fid, _b in self.patch.dels]
-            now = main.get(fids)
-            written, born = set(), {}
-            for k, fid, _before, after, columns in self.patch.sets:
-                if fid in now and _same_written(now[fid], after, columns):
-                    written.add(k)
-            written |= {k for k, fid, _b in self.patch.dels if fid not in now}
-            new = main.get(self.added)
-            for k, after in self.patch.adds:
-                fid = next((f for f, s in new.items() if _same_new(s, after)), None)
-                if fid is not None:
-                    born[k] = fid
-                    written.add(k)
-                    del new[fid]
-            self.run.saved(written, born)
+            self.run.saved(self._job())
         except Exception:  # noqa: BLE001 - a slot of Qt: the data is saved, only the record failed
-            import logging
+            _log.exception("merge3: the record of a saved return failed")
+            from ..i18n import tr
 
-            logging.getLogger("biruni.merge3").exception("merge3: the record of a saved return failed")
+            tell(tr("The changes are saved, but their record could not be written yet. It is completed the next "
+                    "time this copy is brought back."))
         finally:
             self._drop()
+
+    def _job(self):
+        main = LayerTable(self.layer)
+        columns = self._columns(main)
+        born = {k: self.final[t] for k, t in self.temps.items() if t in self.final}
+        out = {"born": born, "stored": {}, "taken": set(born), "vanished": [], "mine": {}, "meta": {}}
+        changed = []                                # (key, row number it had) of the changes that are in the data
+        for k, fid, before, after, cols in self.patch.sets:
+            if fid in self.removed:
+                out["taken"].add(k)
+                out["vanished"].append(k)
+                continue
+            was = self.buffer.get(k)                # as the user saved it
+            if was is None or (not any(not values.same(was.a.get(n), before.a.get(n), model.TEXT, 0) for n in cols)
+                               and (before.g == after.g or was.g == before.g)):
+                continue
+            out["taken"].add(k)
+            changed.append((k, fid))
+        out["taken"] |= {k for k, fid, _b in self.patch.dels if fid in self.removed}
+        out["stored"] = self._read_back(main, columns, changed + list(born.items()))
+        written = {k: (after, cols, after.g != before.g) for k, _f, before, after, cols in self.patch.sets}
+        written.update({k: (after, list(after.a), True) for k, after in self.patch.adds})
+        names = {n for n, _l, _p in columns}
+        for k, state in self.buffer.items():
+            after, cols, moved = written[k]
+            mine = [n for n in cols if n in names and n not in main.pk and n in state.a
+                    and not values.same(state.a[n], after.a.get(n), model.TEXT, 1e-12)
+                    and not (values.empty(after.a.get(n)) and k in born)]
+            if moved and state.g != after.g and (state.g is None or after.g is None
+                                                 or not shape.same(state.g, after.g, 1e-7)):
+                mine.append("")
+            if mine:
+                out["mine"][k] = mine
+        if not _stable(self.layer):
+            self._count_twins(main, out)
+        return out
+
+    def _read_back(self, main, columns, wanted):
+        """{key: the row as it was stored} of ``wanted`` = [(key, row number)]. Where numbers move (a GeoJSON file
+        answers by the new ones while the save is still being told about) a row is taken only when it holds what
+        was saved."""
+        if _stable(self.layer):
+            now = main.get([fid for _k, fid in wanted])
+            return {k: now[fid] for k, fid in wanted if fid in now}
+        rows = list(main.rows())
+        texts = {}
+        for fid, state in rows:
+            texts.setdefault(identity.like(state, columns), []).append((fid, state))
+        out, used = {}, set()
+        for key, fid in wanted:
+            state = self.buffer.get(key)
+            if state is None:
+                continue
+            free = [(f, s) for f, s in texts.get(identity.like(state, columns), ()) if f not in used]
+            if free:
+                f, s = next(((f, s) for f, s in free if f == fid), free[0])
+                used.add(f)
+                out[key] = s
+        return out
+
+    def _count_twins(self, main, out):
+        """How many rows are exactly like each item now: what an undo needs where row numbers prove nothing."""
+        wanted = {}
+        for k, state in out["stored"].items():
+            wanted[k] = ("m", identity.digest(state, main.names))
+        for k, _fid, before in self.patch.dels:
+            if k in out["taken"]:
+                wanted[k] = ("left", identity.digest(before, main.names))
+        if not wanted:
+            return
+        counted = {}
+        for _fid, state in main.rows():
+            d = identity.digest(state, main.names)
+            counted[d] = counted.get(d, 0) + 1
+        for k, (name, d) in wanted.items():
+            out["meta"][k] = {name: counted.get(d, 0)}
+
+
+def _stable(layer):
+    from ..share import qfield
+
+    return qfield._stable_ids(layer)
+
+
+def waiting_for(layer_id, keys):
+    """True while a return of the same copy (or the same undo) waits unsaved in the layer's edit buffer."""
+    for pending in list(_Pending.held):
+        try:
+            same = pending.layer.id() == layer_id and getattr(pending.run.saved, "key", None) in keys
+        except RuntimeError:            # the layer is gone
+            _Pending.held.discard(pending)
+            continue
+        if same:
+            if pending.live():
+                return True
+            pending._drop()             # every change of it was taken back with Undo
+    return False
 
 
 def today():
