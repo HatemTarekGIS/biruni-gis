@@ -13930,5 +13930,9 @@
  "This personal code is cancelled.": "Bu kişisel kod iptal edildi.",
  "Phones can send through Google Drive only with «Phone anywhere (recommended)».": "Telefonlar Google Drive üzerinden yalnızca «Telefon her yerde (önerilen)» ile gönderebilir.",
  "Use «Phone anywhere»": "«Telefon her yerde» kullan",
- "Connecting to the internet…": "İnternete bağlanılıyor…"
+ "Connecting to the internet…": "İnternete bağlanılıyor…",
+ "Receive from surveyors' phones, follow vehicles, use your phone as GPS or give a surveyor layers. The old buttons are in the arrow beside it.": "Haritacıların telefonlarından alın, araçları izleyin, telefonunuzu GPS olarak kullanın veya bir haritacıya katman verin. Eski düğmeler yanındaki oktadır.",
+ "Work together with people who use Biruni, give a copy that comes back, or ask for a review. The old buttons are in the arrow beside it.": "Biruni kullanan kişilerle birlikte çalışın, geri gelecek bir kopya verin veya inceleme isteyin. Eski düğmeler yanındaki oktadır.",
+ "Show a map or numbers to people who only look and need nothing but a browser. The old buttons are in the arrow beside it.": "Yalnızca bakan ve tarayıcıdan başka bir şeye ihtiyaç duymayan kişilere harita veya sayılar gösterin. Eski düğmeler yanındaki oktadır.",
+ "Everything of yours that is shared or open now, who can open it, and a button to stop it.": "Şu anda paylaşılan veya açık olan her şeyiniz, kimin açabileceği ve durdurmak için bir düğme."
 }

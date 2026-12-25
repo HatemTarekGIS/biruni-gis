@@ -13862,7 +13862,7 @@
  "Only layers that are on the map are shared, and only those you chose if you made a choice. Stopping, or closing the project, ends the link for everyone. A few networks block direct links; send a viewer on one of them a map link instead.": "فقط لایه‌های روی نقشه به اشتراک گذاشته می‌شوند و اگر انتخابی کرده باشید فقط همان‌ها. توقف یا بستن پروژه پیوند را برای همه پایان می‌دهد. برخی شبکه‌ها پیوند مستقیم را می‌بندند؛ برای بیننده روی آن‌ها پیوند نقشه بفرستید.",
  "Same office network: instant, and this computer must stay on": "همان شبکه دفتر: فوری، و این رایانه باید روشن بماند",
  "Field and\nPhone": "میدان و\nتلفن",
- "My\nColleagues": "همکارانم",
+ "My\nColleagues": "همکاران\nمن",
  "Client or\nPublic": "مشتری یا\nعموم",
  "Shared\nNow": "اشتراک‌های\nکنونی",
  "Share with the field and phones": "اشتراک با میدان و تلفن‌ها",
@@ -13930,5 +13930,9 @@
  "This personal code is cancelled.": "این کد شخصی لغو شده است.",
  "Phones can send through Google Drive only with «Phone anywhere (recommended)».": "تلفن‌ها فقط با «تلفن در هر جا (پیشنهادی)» می‌توانند از راه Google Drive بفرستند.",
  "Use «Phone anywhere»": "استفاده از «تلفن در هر جا»",
- "Connecting to the internet…": "در حال اتصال به اینترنت…"
+ "Connecting to the internet…": "در حال اتصال به اینترنت…",
+ "Receive from surveyors' phones, follow vehicles, use your phone as GPS or give a surveyor layers. The old buttons are in the arrow beside it.": "از تلفن نقشه‌برداران دریافت کنید، خودروها را دنبال کنید، تلفن خود را به‌عنوان GPS به کار ببرید یا به نقشه‌بردار لایه بدهید. دکمه‌های قبلی در پیکان کنار آن هستند.",
+ "Work together with people who use Biruni, give a copy that comes back, or ask for a review. The old buttons are in the arrow beside it.": "با کسانی که از Biruni استفاده می‌کنند همکاری کنید، نسخه‌ای بدهید که بازمی‌گردد یا درخواست بازبینی کنید. دکمه‌های قبلی در پیکان کنار آن هستند.",
+ "Show a map or numbers to people who only look and need nothing but a browser. The old buttons are in the arrow beside it.": "نقشه یا اعداد را به کسانی نشان دهید که فقط می‌بینند و جز مرورگر به چیزی نیاز ندارند. دکمه‌های قبلی در پیکان کنار آن هستند.",
+ "Everything of yours that is shared or open now, who can open it, and a button to stop it.": "هر چه از شما اکنون به اشتراک گذاشته شده یا باز است، چه کسی می‌تواند آن را باز کند، و دکمه‌ای برای توقف آن."
 }

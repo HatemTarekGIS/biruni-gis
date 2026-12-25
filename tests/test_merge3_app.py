@@ -137,6 +137,24 @@ def go():
             flat = lambda t: " ".join(t.replace("&", "").split())     # a small button writes its label on one line
             label = flat(tr(CATALOG[cid].label))
             found = [b for b in window.findChildren(QAbstractButton) if flat(b.text()) == label]
+            if not found:                  # the old sharing buttons are in the arrow beside their door
+                from qgis.PyQt.QtWidgets import QMenu
+
+                from biruni import sharing_ui
+                from biruni.sharing_ui import registry
+
+                door = next((d for d in ("field", "team", "client") if cid in registry.commands(d)), "")
+                assert door, f"{cid} is neither on the ribbon nor behind a door"
+                menu = QMenu(window)
+                sharing_ui.old_menu(plugin, door, menu)
+                rows, queue = [], [menu]
+                while queue:
+                    for act in queue.pop().actions():
+                        queue.append(act.menu()) if act.menu() else rows.append(act)
+                hit = [act for act in rows if flat(act.text()) == label]
+                assert hit, (f"{cid} {label!r} is not in the arrow of {door}", [flat(act.text()) for act in rows])
+                hit[0].setParent(window)
+                return type("Row", (), {"click": staticmethod(hit[0].trigger)})
             assert found, (f"no ribbon button {cid} {label!r}", sorted({flat(b.text()) for b in
                            window.findChildren(QAbstractButton)})[:200])
             return found[0]
