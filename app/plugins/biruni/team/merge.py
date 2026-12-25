@@ -215,7 +215,19 @@ def merge_geometry_nodes(base, mine, theirs):
 
 def merge_feature(base, mine, theirs, rules=None, mine_rank=99, theirs_rank=99):
     """(merged state, conflicts). conflicts: [{"what": "geometry"|"field", "field", "mine", "theirs"}].
-    rules: {field: rule} of the room's signed merge constitution (rules.py); none = keep, today's behaviour."""
+    rules: {field: rule} of the room's signed merge constitution (rules.py); none = keep, today's behaviour.
+    Done by the merge engine (merge3/roads/room.py); ``_merge_feature_before`` is the previous way, used when the
+    road "room" is switched off or the engine fails."""
+    from ..merge3 import run
+    try:
+        from ..merge3.roads import room
+    except Exception:  # noqa: BLE001 - a broken or half-updated engine never stops a room
+        return _merge_feature_before(base, mine, theirs, rules, mine_rank, theirs_rank)
+    return run("room", room.merge_feature, _merge_feature_before, base, mine, theirs, rules, mine_rank, theirs_rank)
+
+
+def _merge_feature_before(base, mine, theirs, rules=None, mine_rank=99, theirs_rank=99):
+    """The previous way of merge_feature, unchanged."""
     from .rules import decide_field
 
     rules = rules or {}

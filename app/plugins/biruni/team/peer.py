@@ -1,4 +1,5 @@
 """Direct peer apply (LWW + HLC) for team rooms when ``peer_apply`` is on."""
+import logging
 import time
 
 from . import features, lww, rules
@@ -136,6 +137,19 @@ def _roster_entry(node, mid):
     return next((m for m in roster if m.get("id") == mid), None)
 
 
+def _note_lost(node, regs, live, op):
+    """A value of this computer's user replaced by a teammate's change that had not seen it is kept in the conflicts
+    (merge3/roads/room.py). Read-only for the room: nothing is sent and the states converge as without it."""
+    try:
+        from ..merge3.roads import room
+
+        name = room.note_lost(node.store, node.me_id, regs, live, op)
+        if name:
+            node.status.emit("conflict", name)
+    except Exception:  # noqa: BLE001 - a record never stops a change
+        logging.getLogger("biruni.merge3").exception("replaced value")
+
+
 def _apply_batch(node, items, rep=None):
     """Run steps 4-8 of peer apply for ``[(op, maker, who, from_retry)]``.
 
@@ -212,6 +226,7 @@ def _apply_batch(node, items, rep=None):
                 rep["refused"].append(why)
             continue
         op_use = dict(op, state=checked) if (op.get("kind") != "del" and checked != ov) else op
+        _note_lost(node, regs, live, op_use)
         live2, regs2, dead2, changed = lww.apply(regs, live, dead, op_use)
         k = (key, fid)
         live_map[k] = live2

@@ -1862,7 +1862,12 @@ class Node(QObject):
                 done += 1
         return done, left
 
-    def resolve(self, conflict, keep_mine):
+    def resolve(self, conflict, keep_mine, join=False):
+        """Close a conflict: keep what is there, put mine back, or (``join``) put the lost shape's edit and the
+        winning one together as a new change of this computer. With ``join``: -> True when done, False when they
+        cannot be joined (the conflict stays open)."""
+        if join:
+            return self._join_both(conflict)
         if keep_mine:
             lyr = self.layers.get(conflict["layer"])
             if lyr is not None and any(i.get("gone") and lyr.fields().indexOf(i.get("field", "")) < 0
@@ -1894,6 +1899,33 @@ class Node(QObject):
                 self.submit(conflict["layer"], conflict["fid"], new, note="mine")
         self.store.resolve_conflict(conflict["id"])
         self.changed.emit()
+
+    def _join_both(self, conflict):
+        from ..merge3.roads import room
+
+        lyr = self.layers.get(conflict.get("layer"))
+        if lyr is None:
+            return False
+        if lyr.isEditable() and lyr.isModified():
+            self.commit_layer(conflict["layer"])
+        cur = features.stored_state(lyr, conflict["fid"])
+        if cur is None:
+            return False
+        new = {"g": cur.get("g"), "a": dict(cur.get("a") or {})}
+        joined = False
+        for item in conflict.get("items", []):
+            if item.get("what") == "geometry":
+                g = room.join_both(item, cur.get("g"))
+                if g is None:
+                    return False
+                new["g"], joined = g, True
+            elif item.get("what") == "field":     # the same change also lost fields: they come back with it
+                new["a"][item["field"]] = item["mine"]
+        if not joined or not self.submit(conflict["layer"], conflict["fid"], new, note="mine"):
+            return False
+        self.store.resolve_conflict(conflict["id"])
+        self.changed.emit()
+        return True
 
     def room_folder(self):
         return os.path.dirname(os.path.dirname(os.path.dirname(self.store.path)))
