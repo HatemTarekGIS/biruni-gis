@@ -10,7 +10,7 @@ import logging
 import os
 import sqlite3
 
-from .. import Refused, apply, intake, model, record, ticket, values
+from .. import Refused, apply, columns, intake, model, record, ticket, values, waiting
 from ..model import State
 from . import copies, xlsx
 
@@ -260,8 +260,42 @@ def _from_log(attrs, schema):
     return a
 
 
-def _log_reader(path, table, seq, main):
+def shift_of(made, n, info, cmap, copy_fields, main, ids, extra, usable):
+    """columns.resolve from the ticket and the main table. ``ids``: {fid: uid}."""
+    entries = made.entries(n, info["names"])
+    fids = {u: f for f, u in ids.items()}
+    ignored = set(extra) | copies.NOT_SENT_BY_US
+    fields = {f.name: f for f in main.schema.fields}
+
+    def pairs(name):
+        chosen = [u for u in entries if u in fids][:2000]
+        now = main.get([fids[u] for u in chosen])
+        out = []
+        for u in chosen:
+            image, row = made.image(n, u), now.get(fids[u])
+            if image is not None and row is not None and name in image.a:
+                out.append((image.a[name], row.a))
+        return out
+
+    return columns.resolve(info["names"], info["sent"], cmap, copy_fields, fields, made.columns(n), pairs, usable,
+                           ignored)
+
+
+def refused_values(made, n, shift):
+    """{column: {uid: the value refused before}} of the copy's columns that were refused."""
+    if not shift.refused:
+        return {}
+    out = {name: {} for name in shift.refused}
+    for uid, row in made.values_of(n, shift.refused).items():
+        for name, v in row.items():
+            out[name][uid] = v
+    return out
+
+
+def _log_reader(path, table, seq, main, names, shift):
     from ...diwan.store import wkb_of
+
+    old = model.Schema([model.Field(shift.renames.get(f.name, f.name), f.kind, f.length) for f in main.schema.fields])
 
     def base_of(uid, entry):
         con = sqlite3.connect(path, timeout=30)
@@ -272,8 +306,8 @@ def _log_reader(path, table, seq, main):
             con.close()
         if row is None or row[0] == "delete":
             return None
-        state = State(wkb_of(row[1]) or None, _from_log(json.loads(row[2] or "{}"), main.schema))
-        return state if values.digest(state, main.names) == entry.main_hash else None
+        state = State(wkb_of(row[1]) or None, _from_log(json.loads(row[2] or "{}"), old))
+        return state if values.digest(state, names) == entry.main_hash else None
 
     return base_of
 
@@ -490,10 +524,18 @@ def _plan(path, table, copy_path, spool_dir, feedback, d, main, reader, side, ma
     copy_fields = reader.fields(copy_table)
     cmap = info["cmap"] if info else _column_map(copy_fields, main.names, side.get("fields"), id_column)
     present = {f.name for f in copy_fields}
-    cmap = {c: m for c, m in cmap.items() if c in present and m in main.names}
+    extra = {e.lower() for e in (info["extra"] if info else ())} | {"gml_id", "ogr_fid", "ogc_fid", id_column.lower()}
+    if driver == "CSV":
+        extra.add("wkt")
+    taken = main.names + ["fid", "geom", "geometry"]
+    shift = None
     if info:
-        sent_names = [m for m in info["sent"] if m in main.names]
-    else:
+        shift = shift_of(made, n, info, cmap, copy_fields, main, d.ids(table), extra,
+                         lambda name: not copies.column_refused(name, ["fid", "geom", "geometry"]))
+        cmap, sent_names = shift.cmap, shift.sent + list(shift.added)
+        notes += shift.notes
+    cmap = {c: m for c, m in cmap.items() if c in present and m in main.names}
+    if not info:
         sent_names = [m for m in main.names if m in cmap.values()]
         binary = {f.name for f in schema.fields if f.kind == model.BLOB}
         kinds = {f.name: f.kind for f in copy_fields}
@@ -505,10 +547,6 @@ def _plan(path, table, copy_path, spool_dir, feedback, d, main, reader, side, ma
             notes.append(("The copy lost the column {column}.", {"column": name}))
 
     # columns only the copy has
-    extra = {e.lower() for e in (info["extra"] if info else ())} | {"gml_id", "ogr_fid", "ogc_fid", id_column.lower()}
-    if driver == "CSV":
-        extra.add("wkt")
-    taken = main.names + ["fid", "geom", "geometry"]
     new_columns = []
     for f in copy_fields:
         low = f.name.lower()
@@ -550,8 +588,9 @@ def _plan(path, table, copy_path, spool_dir, feedback, d, main, reader, side, ma
 
     seq = info.get("seq") if info else None
     mapping = _mapping(d, table)
+    hash_names = info["names"] if info else main.names
     if made is not None:
-        entries = made.entries(n, main.names)
+        entries = made.entries(n, hash_names)
         mode = "ticket"
         image = functools.partial(made.image, n)
         exported = [u for u in entries if not u.startswith("~")]
@@ -565,7 +604,7 @@ def _plan(path, table, copy_path, spool_dir, feedback, d, main, reader, side, ma
     wanted = {mapping[u] for u in exported if u in mapping}
     for fid, state in main.rows():
         if fid in wanted:
-            hashes[fid] = values.digest(state, main.names)
+            hashes[fid] = values.digest(state if shift is None else shift.orig(state), hash_names)
     if made is None:
         entries = {u: Entry(u, mapping.get(u), None, None, hashes.get(mapping.get(u)), False) for u in exported}
         if not side:
@@ -592,7 +631,10 @@ def _plan(path, table, copy_path, spool_dir, feedback, d, main, reader, side, ma
         partial=not has_id or driver in ("XLSX", "CSV") or (made is None and not side.get("uids")),
         label=(made.meta.get("to") or made.meta.get("copy")) if made is not None else os.path.basename(copy_path))
     if made is not None:
-        spec["base_of"] = _log_reader(path, table, seq, main)
+        spec.update(shift=shift, hash_names=hash_names, orig_sent=[m for m in info["sent"]],
+                    refused=refused_values(made, n, shift))
+        spec["orig_sent"] = [shift.renames.get(m, m) for m in sent_names if m not in shift.added]
+        spec["base_of"] = _log_reader(path, table, seq, main, hash_names, shift)
         spec["who"] = _who_reader(path, table, seq=seq)
         source = copies.CopySource(**spec)
     else:
@@ -655,14 +697,29 @@ def apply_return(path, table, plan, who, feedback=None, patch=None):
     applied = apply.apply_ogr(path, table, patch, run, feedback)
     try:
         applied.run_id = record.write(path, run, plan, applied, patch)
-        _close_ticket(path, table, plan, applied, undo_of)
+        _close_ticket(path, table, plan, applied, patch, undo_of)
+        waiting.finish(path, applied.waiting)
     except Exception as e:  # noqa: BLE001 - the data is written; what failed is the note about it
         _log.exception("merge3: the record of a return failed")
         applied.warnings.append(f"record: {e}")
     return applied
 
 
-def _close_ticket(path, table, plan, applied, undo_of):
+def column_records(plan, patch):
+    """What the ticket keeps about the columns of this return: [(table n, name when made, copy column, name, how)]."""
+    shift = getattr(plan.source, "shift", None)
+    if shift is None:
+        return []
+    holds = waiting.holds_of(plan)
+    taken = {c.name for c in patch.columns}
+    out = [(plan.table_n, *r) for r in shift.records]
+    for name in holds.columns:
+        out.append((plan.table_n, name, name, name, columns.AFTER) if name in taken
+                   else (plan.table_n, name, name, "", columns.REFUSED))
+    return out
+
+
+def _close_ticket(path, table, plan, applied, patch, undo_of):
     if undo_of:
         made = ticket.find(path, plan.ticket_id)
         if made is not None:
@@ -673,6 +730,7 @@ def _close_ticket(path, table, plan, applied, undo_of):
     if made is None:
         return
     born = {k: (uid, applied.born.get(k)) for k, uid in applied.uids.items() if uid}
+    holds = waiting.holds_of(plan)
     after = {}
     main = apply.OgrTable(path, table)
     try:
@@ -686,7 +744,8 @@ def _close_ticket(path, table, plan, applied, undo_of):
         after = {u: now[by_uid[u]] for u in wanted if u in by_uid and by_uid[u] in now}
     finally:
         main.close()
-    ticket.close(made, applied.run_id, plan.source.seen(plan.table_n, born, after))
+    ticket.close(made, applied.run_id, plan.source.seen(plan.table_n, born, after, holds),
+                 column_records(plan, patch))
     made.shut()             # the window stays open: nothing of it holds the ticket, so "Forget" works
     ticket.prune(path)
 

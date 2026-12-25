@@ -13,7 +13,9 @@ import logging
 import os
 import shutil
 
-from .. import Refused, apply, attach, intake, model, record, ticket, values
+from qgis.core import QgsProject
+
+from .. import Refused, apply, attach, intake, model, record, ticket, values, waiting
 from ..model import State
 from . import copies, diwan_road
 
@@ -283,8 +285,9 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links):
     table, info = item["table"], item.get("info")
     notes = []
     stable = info.get("stable", True) if info else qfield._stable_ids(target)
+    hash_names = info["names"] if info else main.names
     if made is not None:
-        entries = made.entries(item["n"], main.names)
+        entries = made.entries(item["n"], hash_names)
         most = info["count"]
     else:
         entries = {u: Entry(u, int(u), None, None, None, False) for u in item["features"]}
@@ -293,20 +296,38 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links):
     try:
         copy_fields = reader.fields(table)
         copy_names = {f.name for f in copy_fields}
-        sent_names = [n for n in (info["sent"] if info else item["fields"]) if n in main.names]
+        others = [g.name() for g in target.fields() if g.name() not in main.names]     # joined, formulas, the key
+
+        def usable(name):
+            return not copies.column_refused(name, others + ["fid", "geom", "geometry"])
+
+        shift = None
+        if info:
+            shift = diwan_road.shift_of(made, item["n"], info, info["cmap"], copy_fields, main,
+                                        {e.main_fid: u for u, e in entries.items() if e.main_fid is not None
+                                         and not u.startswith("~")}, {ID_COLUMN, "fid"}, usable)
+            notes += shift.notes
+            sent_names = [n for n in shift.sent + list(shift.added) if n in shift.cmap.values() or n in shift.sent]
+            cmap = shift.cmap
+            new_names = set(shift.new)
+        else:
+            sent_names = [n for n in item["fields"] if n in main.names]
+            cmap = {n: n for n in sent_names}
+            new_names = {f.name for f in copy_fields
+                         if f.name not in sent_names and f.name.lower() not in (ID_COLUMN, "fid")
+                         and f.name.lower() not in copies.NOT_SENT_BY_US
+                         and not copies.column_refused(f.name, main.names + others)}
         sent = [main.schema.field(n) for n in sent_names]
+        held_by = {now: c for c, now in cmap.items()}
         for n in sent_names:
-            if n not in copy_names:
+            if held_by.get(n, n) not in copy_names:
                 notes.append(("The copy lost the column {column}.", {"column": n}))
-        new_columns = [model.Field(f.name, f.kind) for f in copy_fields
-                       if f.name not in sent_names and f.name.lower() not in (ID_COLUMN, "fid")
-                       and f.name.lower() not in copies.NOT_SENT_BY_US
-                       and not copies.column_refused(f.name, main.names + [g.name() for g in target.fields()])]
+        new_columns = [model.Field(f.name, f.kind) for f in copy_fields if f.name in new_names]
 
         # the office features
         hashes, office_old = {}, {}
         for fid, state in main.rows():
-            hashes[fid] = values.digest(state, main.names)
+            hashes[fid] = values.digest(state if shift is None else shift.orig(state), hash_names)
             if made is None:
                 office_old[fid] = _old_hash(state, sent_names, qfield)
         real = {u: e for u, e in entries.items() if not u.startswith("~")}
@@ -342,13 +363,15 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links):
         if how == "datum":
             notes.append(("The copy came back in another datum. Values are merged; shapes are not. Use Match Two "
                           "Layers for the shapes.", {}))
-        wanted = set(sent_names) | {f.name for f in new_columns}
+        wanted = {f.name for f in new_columns}
         scratch = _Rows(spool_dir)
         for copy_fid, uid, state in reader.rows(table, ID_COLUMN):
             if uid is not None:
                 uid = uid if uid.isdigit() else None
             g = state.g if pre is None or state.g is None else diwan_road._move(state.g, pre)
-            scratch.add(copy_fid, uid, State(g, {k: v for k, v in state.a.items() if k in wanted}))
+            a = {cmap[k]: v for k, v in state.a.items() if k in cmap}
+            a.update({k: v for k, v in state.a.items() if k in wanted})
+            scratch.add(copy_fid, uid, State(g, a))
         bad = reader.bad
     finally:
         reader.close()
@@ -361,7 +384,10 @@ def _plan_layer(target, item, made, gpkg, spool_dir, feedback, links):
         shapes=shapes, other_datum=how == "datum", notes=notes, valid=diwan_road.valid_polygon, stable_copy=True,
         check=check, label=label, partial=ID_COLUMN not in copy_names)
     if made is not None:
-        spec.update(mode="ticket", image=lambda uid, n=item["n"]: made.image(n, uid))
+        spec.update(mode="ticket", image=lambda uid, n=item["n"]: made.image(n, uid), shift=shift,
+                    hash_names=hash_names, orig_sent=[shift.renames.get(n, n) for n in sent_names
+                                                      if n not in shift.added],
+                    refused=diwan_road.refused_values(made, item["n"], shift))
         source = QFieldSource(**spec)
         source.unsure_uids = frozenset(unsure)
     else:
@@ -474,10 +500,12 @@ class _after_save:
         self.kept = record.Kept(plan)
         self.applied = None
         self.ticket_id, self.table_n = plan.ticket_id, getattr(plan, "table_n", None)
-        self.seen = []
-        if not run.undo_of and getattr(plan, "ticket", None) is not None:
+        self.seen, self.columns = [], []
+        self.returning = not run.undo_of and getattr(plan, "ticket", None) is not None
+        if self.returning:
             born = {k: (None, None) for k, _s in patch.adds}
-            self.seen = plan.source.seen(plan.table_n, born, {})
+            self.seen = plan.source.seen(plan.table_n, born, {}, waiting.holds_of(plan))
+            self.columns = diwan_road.column_records(plan, patch)
 
     def __call__(self, written, born):
         applied = self.applied or apply.Applied()
@@ -485,7 +513,13 @@ class _after_save:
         applied.uids = {k: str(f) for k, f in born.items()}
         run_id = record.write(self.project, self.run, self.kept, applied, self.patch, written)
         applied.run_id = run_id
-        if not self.ticket_id:
+        try:
+            self._ticket(run_id, written, born)
+        finally:
+            waiting.finish(self.project, applied.waiting)
+
+    def _ticket(self, run_id, written, born):
+        if not self.ticket_id or not (self.run.undo_of or self.returning):
             return
         made = ticket.find(self.project, self.ticket_id)
         if made is None:
@@ -507,6 +541,9 @@ class _after_save:
                 elif uid in unwritten:                        # undone before the save
                     continue
                 rows.append(row)
-            ticket.close(made, run_id, rows)
+            layer = QgsProject.instance().mapLayer(self.lid)
+            have = None if layer is None else {f.name() for f in layer.fields()}
+            ticket.close(made, run_id, rows, [c for c in self.columns        # a column taken back is offered again
+                                              if not c[3] or have is None or c[3] in have])
         finally:
             made.shut()

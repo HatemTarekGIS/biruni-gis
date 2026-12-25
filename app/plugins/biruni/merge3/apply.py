@@ -32,6 +32,7 @@ class Applied:
     run_id: str = ""
     uids: dict = field(default_factory=dict)        # {key: uid} of the added rows of a Diwan file
     warnings: list = field(default_factory=list)
+    waiting: object = None                          # what the ticket has to learn (merge3.waiting.finish)
 
 
 def digest(state, names):

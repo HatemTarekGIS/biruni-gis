@@ -11,7 +11,7 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from . import core, model, plan as planning, spool, ticket, values
+from . import core, model, plan as planning, spool, ticket, values, waiting
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS diwan_merge_runs (
@@ -80,6 +80,7 @@ def _db_path(target):
 def _connect(target):
     con = sqlite3.connect(_db_path(target), timeout=30)
     con.executescript(_SCHEMA)
+    waiting.schema(con)
     return con
 
 
@@ -131,12 +132,14 @@ class Kept:
     def __init__(self, plan):
         self.counts = dict(plan.counts)
         self.asked = decisions(plan)
+        self.waiting = waiting.capture(plan)
 
 
 def write(target, run, plan, applied, patch=None, written=None):
     """-> run_id. ``patch``: what was written (default: plan.patch()); ``written``: the keys that really are in the
     saved data (None: all of the patch)."""
     patch = plan.patch() if patch is None else patch
+    payload = plan.waiting if isinstance(plan, Kept) else waiting.capture(plan)
     run_id = uuid.uuid4().hex
     keep = (lambda k: True) if written is None else written.__contains__
     items = []
@@ -152,6 +155,8 @@ def write(target, run, plan, applied, patch=None, written=None):
         if keep(key):
             items.append((run_id, "del", spool.dumps(key), fid, None, spool.dumps([before, None]), None))
     for qid, key, choice, row in (plan.asked if isinstance(plan, Kept) else decisions(plan)):
+        if choice is None and payload is not None and "deciding" in payload:
+            continue                      # it is still waiting under the return that asked it
         items.append((run_id, "question", spool.dumps(key), None, qid, spool.dumps(_row_out(row)), choice))
     counts = {"add": sum(1 for i in items if i[1] == "add"), "change": sum(1 for i in items if i[1] == "set"),
               "delete": sum(1 for i in items if i[1] == "del")}
@@ -166,8 +171,13 @@ def write(target, run, plan, applied, patch=None, written=None):
                             "VALUES (?,?,?,?,?,?,?)", items)
             if run.undo_of:
                 con.execute("UPDATE diwan_merge_runs SET undone=? WHERE id=?", (run_id, run.undo_of))
+            keys = set(applied.born) if written is None else set(written)
+            part = waiting.note(con, run_id, run, payload, patch, None if written is None else keys, applied)
+            if part is not None:
+                part.update(run_id=run_id, waiting=waiting.of_ticket(con, part["ticket"]))
     finally:
         con.close()
+    applied.waiting = part
     return run_id
 
 
@@ -208,6 +218,107 @@ def questions(target, run_id=None):
         return out
     finally:
         con.close()
+
+
+def waiting_count(target):
+    """The questions that wait for an answer."""
+    con = _reading(target)
+    if con is None:
+        return 0
+    try:
+        return waiting.count(con) if _has_waiting(con) else 0
+    finally:
+        con.close()
+
+
+def _has_waiting(con):
+    return bool(con.execute("SELECT 1 FROM sqlite_master WHERE name='diwan_merge_wait'").fetchone())
+
+
+def waiting_tables(target):
+    """[(table or layer id, road, number of questions)]."""
+    con = _reading(target)
+    if con is None:
+        return []
+    try:
+        return waiting.tables(con) if _has_waiting(con) else []
+    finally:
+        con.close()
+
+
+def waiting_plan(target, table, road, spool_dir):
+    """-> plan.Plan of the questions that wait for ``table``, against the file as it is now; answered and applied
+    like any return. One question row per feature at a time (the oldest first)."""
+    con = _connect(target)
+    try:
+        rows = con.execute("SELECT id, run_id, data, grp, ident, ticket FROM diwan_merge_wait WHERE state IS NULL "
+                           "AND tbl=? AND road=? ORDER BY id", (table, road)).fetchall()
+    finally:
+        con.close()
+    main, fid_of, diwan = _main_of(target, road, table)
+    items, seen, ticket_id = [], set(), ""
+    for wid, run_id, data, _grp, ident, tid in rows:
+        data = spool.loads(data)
+        data["key"] = tuple(data["key"]) if isinstance(data["key"], list) else data["key"]
+        if data["kind"] == "column":
+            for cell in data["cells"]:
+                cell[0] = tuple(cell[0]) if isinstance(cell[0], list) else cell[0]
+        same = ident if not ident.startswith("new:") else f"{wid}"
+        if same in seen:
+            continue
+        seen.add(same)
+        ticket_id = ticket_id or tid
+        items.append((wid, run_id, data))
+    try:
+        where = _finder(main, road, table, diwan)
+        out, moot = waiting.build(main, items, "", where, spool_dir)
+    finally:
+        if diwan is not None:
+            diwan.close()
+    out.road, out.target, out.table, out.undo_of = road, target if road == "diwan" else "", table, ""
+    out.ticket, out.table_n, out.ticket_id, out.copy_path, out.driver = None, None, ticket_id, "", ""
+    if moot and out.open() == 0 and not out.patch().sets and not out.patch().adds:
+        _finish_moot(target, road, table, out)
+    return out
+
+
+def _finish_moot(target, road, table, plan):
+    """Nothing is left to ask: what the file already holds is recorded as decided."""
+    from . import apply
+
+    run = Run("", "", plan.ticket_id, road, table, fmt="waiting")
+    applied = apply.Applied({})
+    write(target, run, plan, applied)
+    waiting.finish(target, applied.waiting)
+
+
+def _finder(main, road, table, diwan):
+    """``data`` -> the row number of its feature now; -1: it is gone; None: it cannot be told."""
+    stable = True
+    if road == "qfield":
+        from ..share import qfield
+
+        stable = qfield._stable_ids(main.layer)
+    by_digest = {}
+    if not stable:
+        for fid, state in main.rows():
+            by_digest.setdefault(values.digest(state, main.names), []).append(fid)
+
+    def find(data):
+        uid = data.get("key") if isinstance(data.get("key"), str) else data.get("ident")
+        if road == "diwan":
+            fid = diwan.fid_of(table, uid) if isinstance(uid, str) else data.get("fid")
+            return -1 if fid is None else fid
+        fid = data.get("fid")
+        if fid is None:
+            return -1
+        if stable:
+            return fid
+        was = data.get("ours")
+        found = by_digest.get(values.digest(was, main.names), []) if was is not None else []
+        return found[0] if len(found) == 1 else None
+
+    return find
 
 
 def _main_of(target, road, table):
