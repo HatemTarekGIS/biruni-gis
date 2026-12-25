@@ -260,7 +260,7 @@ def plugin_parts(s):
 def run_entry(s, m, node, parts):
     if isinstance(node, ast.Name):
         return s.location(m, node.id), [m]
-    call = node.body
+    call = node.body if isinstance(node, ast.Lambda) else node      # a factory: _sharing("field", ...)
     for c in calls(call):
         if leaf(c.func) == "_dialog":
             mod, name = map(lit, c.args[1:3])
@@ -449,7 +449,12 @@ class Atlas:
                         env[st.target.id] = cid
                         visit(st.body)
                     continue
+                if isinstance(st, ast.Try):      # the choice "three doors or the old buttons": the map shows the doors
+                    continue
                 if isinstance(st, ast.If):
+                    if ast.unparse(st.test) in ("doors", "not doors"):
+                        visit(st.body if ast.unparse(st.test) == "doors" else st.orelse)
+                        continue
                     if ast.unparse(st.test) != "cid in CATALOG":
                         raise ValueError(ast.unparse(st))
                     visit(st.body if env["cid"] in self.features else st.orelse)
