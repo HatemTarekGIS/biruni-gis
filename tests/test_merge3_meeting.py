@@ -13,7 +13,7 @@ from test_merge3_waiting_qfield import add_column  # noqa: E402
 
 from qgis.core import QgsProject  # noqa: E402
 
-from biruni.merge3 import Refused, record  # noqa: E402
+from biruni.merge3 import Refused, apply, record  # noqa: E402
 from biruni.merge3.model import THEIRS  # noqa: E402
 from biruni.merge3.roads import diwan_road as road, qfield_road  # noqa: E402
 
@@ -147,6 +147,32 @@ def a_shapefile_that_renumbers():
           f"and its row is still known: a later correction comes in ({totals}, {opened})")
 
 
+def a_save_that_dies_with_a_new_column():
+    saved, _l, out = project("m_die", "Point", PTS)
+    prj = QgsProject.instance()
+    prj.clear()
+    assert prj.read(saved.fileName())
+    lyr = next(iter(prj.mapLayers().values()))
+    field(out, "m_die", add_column("remark", {1: "first"}))
+    field(out, "m_die", change(2, "name", "two"))
+
+    def yes(plan):
+        for g in plan.groups():
+            if g.kind == "NEW_COLUMN":
+                plan.answer(THEIRS, like=g.like)
+
+    real = apply._Pending._saved
+    apply._Pending._saved = lambda self: self._drop()      # the program ends: the data is in, no note is written
+    try:
+        qbring(prj, out, yes)
+    finally:
+        apply._Pending._saved = real
+    check(rows(lyr)[1]["remark"] == "first" and not record.runs(prj.fileName()),
+          "the data is saved and the run is not recorded yet")
+    check(qfield_road.repair(prj, lyr) == [lyr.id()], "the next start finds what was written")
+    check(len(record.runs(prj.fileName())) == 1, "and records it")
+
+
 def twice_before_save_with_questions():
     saved, _l, out = project("m_twice", "Point", PTS)
     prj = QgsProject.instance()
@@ -169,6 +195,7 @@ def twice_before_save_with_questions():
 
 
 for part in (answered_then_undone, the_return_undone_while_it_waits, a_new_column_taken_then_undone,
-             a_journal_is_waiting, a_shapefile_that_renumbers, twice_before_save_with_questions):
+             a_journal_is_waiting, a_shapefile_that_renumbers, twice_before_save_with_questions,
+             a_save_that_dies_with_a_new_column):
     section(part)
 done()

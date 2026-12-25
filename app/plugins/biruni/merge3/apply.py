@@ -464,7 +464,9 @@ class LayerTable:
         data = None if g is None or g.isNull() or g.isEmpty() else bytes(g.asWkb())
         if data is not None:
             data = shape_iso(data)
-        return State(data, {n: model_value(feat.attribute(i)) for n, i in self.index.items()})
+        # By name: while a save is still running, the rows of the file do not have a column that the save adds.
+        at = feat.fieldNameIndex
+        return State(data, {n: model_value(feat.attribute(j)) if (j := at(n)) >= 0 else None for n in self.index})
 
     def _read(self, request=None):
         from qgis.core import QgsFeatureRequest
