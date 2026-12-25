@@ -16,7 +16,7 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from . import core, identity, model, plan as planning, spool, ticket, values
+from . import core, identity, model, plan as planning, spool, ticket, values, waiting
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS diwan_merge_runs (
@@ -86,6 +86,8 @@ def _db_path(target):
 def _connect(target):
     con = sqlite3.connect(_db_path(target), timeout=30)
     con.executescript(_SCHEMA)
+    waiting.schema(con)
+    con.execute("CREATE TABLE IF NOT EXISTS diwan_merge_parts (run_id TEXT PRIMARY KEY, data TEXT NOT NULL)")
     return con
 
 
@@ -137,6 +139,7 @@ class Kept:
     def __init__(self, plan):
         self.counts = dict(plan.counts)
         self.asked = decisions(plan)
+        self.waiting = waiting.capture(plan)
 
 
 def row_in(v):
@@ -151,6 +154,11 @@ def write(target, run, plan, applied, patch=None, written=None, run_id=None, met
     dict} kept with the items. A run with ``undo_of`` marks the items of that run that are back (``meta`` of its
     own items does not matter: ``undo_of``'s are matched by the keys under "back")."""
     patch = plan.patch() if patch is None else patch
+    payload = plan.waiting if isinstance(plan, Kept) else waiting.capture(plan)
+    if payload is not None and "deciding" in payload and not any(
+            i["answered"] or i["cells"] or i["column"] or i["moot"] for i in payload["deciding"].values()):
+        applied.waiting = None
+        return ""                             # nothing was answered: there is nothing to record
     run_id = run_id or uuid.uuid4().hex
     keep = (lambda k: True) if written is None else written.__contains__
     meta = meta or {}
@@ -160,9 +168,19 @@ def write(target, run, plan, applied, patch=None, written=None, run_id=None, met
         return spool.dumps([before, after] + ([extra] if extra else []))
 
     items = []
-    for key, fid, before, after, _columns in patch.sets:
+    named = waiting.names(payload) if payload is not None and "deciding" in payload else {}
+    changed = {}                  # {name: (fid, before, after, key)}: one item per feature
+    for key, fid, before, after, columns_ in patch.sets:
         if keep(key):
-            items.append((run_id, "set", spool.dumps(key), fid, None, data(key, before, after), None))
+            name = named.get(key, key)
+            if name in changed:
+                fid, before, was, first = changed[name]
+                after = model.State(after.g if after.g != before.g else was.g,
+                                    dict(was.a, **{n: after.a[n] for n in columns_}))
+                key = first
+            changed[name] = (fid, before, after, key)
+    for name, (fid, before, after, key) in changed.items():
+        items.append((run_id, "set", spool.dumps(name), fid, None, data(key, before, after), None))
     for key, after in patch.adds:
         if keep(key):
             stored = applied.uids.get(key) or key
@@ -170,8 +188,10 @@ def write(target, run, plan, applied, patch=None, written=None, run_id=None, met
                           None))
     for key, fid, before in patch.dels:
         if keep(key):
-            items.append((run_id, "del", spool.dumps(key), fid, None, data(key, before, None), None))
+            items.append((run_id, "del", spool.dumps(named.get(key, key)), fid, None, data(key, before, None), None))
     for qid, key, choice, row in (plan.asked if isinstance(plan, Kept) else decisions(plan)):
+        if choice is None and payload is not None and "deciding" in payload:
+            continue                      # it is still waiting under the return that asked it
         items.append((run_id, "question", spool.dumps(key), None, qid, spool.dumps(_row_out(row)), choice))
     counts = {"add": sum(1 for i in items if i[1] == "add"), "change": sum(1 for i in items if i[1] == "set"),
               "delete": sum(1 for i in items if i[1] == "del")}
@@ -179,9 +199,12 @@ def write(target, run, plan, applied, patch=None, written=None, run_id=None, met
     if run.undo_of:
         counts["undo"] = 1
     con = _connect(target)
+    part = None
     try:
         with con:
             if con.execute("SELECT 1 FROM diwan_merge_runs WHERE id=?", (run_id,)).fetchone():
+                kept = con.execute("SELECT data FROM diwan_merge_parts WHERE run_id=?", (run_id,)).fetchone()
+                applied.waiting = None if kept is None else spool.loads(kept[0])     # for the ticket, again
                 return run_id
             con.execute("INSERT INTO diwan_merge_runs VALUES (?,?,?,?,?,?,?,?,?,NULL)",
                         (run_id, time.strftime("%Y-%m-%dT%H:%M:%S"), run.by, os.path.basename(run.source),
@@ -196,8 +219,16 @@ def write(target, run, plan, applied, patch=None, written=None, run_id=None, met
                                    "decided IS NULL", (run.undo_of,)).fetchone()[0]
                 if not left:
                     con.execute("UPDATE diwan_merge_runs SET undone=? WHERE id=?", (run_id, run.undo_of))
+                    waiting.note(con, run_id, run, None, patch, None, applied)     # its questions go too
+            keys = set(applied.born) if written is None else set(written)
+            if not run.undo_of:
+                part = waiting.note(con, run_id, run, payload, patch, None if written is None else keys, applied)
+            if part is not None:
+                part.update(run_id=run_id, waiting=waiting.of_ticket(con, part["ticket"]))
+                con.execute("INSERT OR REPLACE INTO diwan_merge_parts VALUES (?,?)", (run_id, spool.dumps(part)))
     finally:
         con.close()
+    applied.waiting = part
     return run_id
 
 
@@ -243,6 +274,190 @@ def questions(target, run_id=None):
         return out
     finally:
         con.close()
+
+
+def waiting_count(target):
+    """The questions that wait for an answer."""
+    con = _reading(target)
+    if con is None:
+        return 0
+    try:
+        return waiting.count(con) if _has_waiting(con) else 0
+    finally:
+        con.close()
+
+
+def _has_waiting(con):
+    return bool(con.execute("SELECT 1 FROM sqlite_master WHERE name='diwan_merge_wait'").fetchone())
+
+
+def waiting_of(target, ticket_id):
+    """The waiting questions of one ticket's copy."""
+    con = _reading(target)
+    if con is None:
+        return 0
+    try:
+        return waiting.of_ticket(con, ticket_id) if _has_waiting(con) else 0
+    finally:
+        con.close()
+
+
+def waiting_tables(target):
+    """[(table or layer id, road, number of questions)]."""
+    con = _reading(target)
+    if con is None:
+        return []
+    try:
+        return waiting.tables(con) if _has_waiting(con) else []
+    finally:
+        con.close()
+
+
+def waiting_plan(target, table, road, spool_dir):
+    """-> plan.Plan of the questions that wait for ``table``, against the file as it is now; answered and applied
+    like any return. One question row per feature at a time (the oldest first)."""
+    from . import apply
+    from . import Refused
+
+    if road == "qfield" and any(p.layer.id() == table for p in apply._Pending.held):
+        raise Refused("Save or discard the edits of the layer first, then answer the questions that wait.")
+    _repair_first(target, table, road)
+    con = _connect(target)
+    try:
+        rows = con.execute("SELECT id, run_id, data, grp, ident, ticket FROM diwan_merge_wait WHERE state IS NULL "
+                           "AND tbl=? AND road=? ORDER BY id", (table, road)).fetchall()
+    finally:
+        con.close()
+    main, fid_of, diwan, _stable = _main_of(target, road, table)
+    items, seen, ticket_id = [], set(), ""
+    for wid, run_id, data, _grp, ident, tid in rows:
+        data = spool.loads(data)
+        data["key"] = tuple(data["key"]) if isinstance(data["key"], list) else data["key"]
+        if data["kind"] == "column":
+            for cell in data["cells"]:
+                cell[0] = tuple(cell[0]) if isinstance(cell[0], list) else cell[0]
+        same = ident if not ident.startswith("new:") else f"{wid}"
+        if same in seen:
+            continue
+        seen.add(same)
+        ticket_id = ticket_id or tid
+        items.append((wid, run_id, data))
+    try:
+        where = _finder(main, road, table, diwan, {} if road == "diwan" else _stored(target, table, ticket_id))
+        renamed = _renamed(target, road, table, ticket_id, main, diwan)
+        out, moot = waiting.build(main, items, "", where, spool_dir, renamed)
+    finally:
+        if diwan is not None:
+            diwan.close()
+    out.road, out.target, out.table, out.undo_of = road, target if road == "diwan" else "", table, ""
+    out.ticket, out.table_n, out.ticket_id, out.copy_path, out.driver = None, None, ticket_id, "", ""
+    if moot and out.open() == 0 and not out.patch().sets and not out.patch().adds:
+        _finish_moot(target, road, table, out)
+    return out
+
+
+def _repair_first(target, table, road):
+    """merge3.journal: raises Refused while an earlier return cannot be noted."""
+    if road == "diwan":
+        from .roads import diwan_road
+
+        diwan_road.repair(target, table)
+    else:
+        from qgis.core import QgsProject
+
+        from .roads import qfield_road
+
+        layer = QgsProject.instance().mapLayer(table)
+        if layer is not None:
+            qfield_road.repair(QgsProject.instance(), layer)
+
+
+def _renamed(target, road, table, ticket_id, main, diwan):
+    """{a name a kept question may use: the column's name now}: renames the ticket has learned and, for a Diwan
+    file, those it can tell from the values (merge3/columns.py), as a return would."""
+    from . import columns, ticket
+    from .roads import diwan_road
+
+    made = ticket.find(target, ticket_id) if ticket_id else None
+    if made is None:
+        return {}
+    try:
+        n, info = made.table(table)
+        if info is None:
+            return {}
+        history = made.columns(n)
+        final = {orig: now for orig, _copy, now, how in history if how == columns.RENAMED}
+        if road == "diwan":
+            shift = diwan_road.shift_of(made, n, info, {c: c for c in info["sent"]},
+                                        [model.Field(c, "str") for c in info["sent"]], main, diwan.ids(table), [],
+                                        lambda _name: False)
+            final.update({orig: now for now, orig in shift.renames.items()})
+        out = dict(final)
+        for orig, _copy, now, how in history:           # an earlier name of the same column
+            if how == columns.RENAMED and orig in final:
+                out[now] = final[orig]
+        return {old: now for old, now in out.items() if old not in main.names and now in main.names}
+    finally:
+        made.shut()
+
+
+def _finish_moot(target, road, table, plan):
+    """Nothing is left to ask: what the file already holds is recorded as decided."""
+    from . import apply
+
+    run = Run("", "", plan.ticket_id, road, table, fmt="waiting")
+    applied = apply.Applied({})
+    write(target, run, plan, applied)
+    waiting.finish(target, applied.waiting)
+
+
+def _stored(target, table, ticket_id):
+    """{uid: the main row as the ticket last saw it stored} (merge3.identity)."""
+    made = ticket.find(target, ticket_id) if ticket_id else None
+    if made is None:
+        return {}
+    try:
+        n, info = made.table(table)
+        return {} if info is None else {u: e.row for u, e in made.entries(n).items() if e.row is not None}
+    finally:
+        made.shut()
+
+
+def _finder(main, road, table, diwan, stored=None):
+    """``data`` -> the row number of its feature now; -1: it is gone; None: it cannot be told."""
+    stable = True
+    if road == "qfield":
+        from ..share import qfield
+
+        stable = qfield._stable_ids(main.layer)
+    rows, made = [], {}
+    if not stable:
+        rows = list(main.rows())
+
+    def alike(state):
+        """[fid] of the rows that hold ``state``, over the columns it carries that are still there."""
+        names = tuple(n for n in main.names if n in state.a)
+        if names not in made:
+            made[names] = identity.index(rows, names)
+        return made[names].get(values.digest(state, names), [])
+
+    def find(data):
+        uid = data.get("key") if isinstance(data.get("key"), str) else data.get("ident")
+        if road == "diwan":
+            fid = diwan.fid_of(table, uid) if isinstance(uid, str) else data.get("fid")
+            return -1 if fid is None else fid
+        fid = data.get("fid")
+        if fid is None:
+            return -1
+        if stable:
+            return fid
+        for was in ((stored or {}).get(uid), data.get("ours")):
+            found = alike(was) if was is not None else []
+            if len(found) == 1:
+                return found[0]
+        return None
+
+    return find
 
 
 def taken(target, ticket_key):

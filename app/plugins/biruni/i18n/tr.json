@@ -13934,5 +13934,22 @@
  "Receive from surveyors' phones, follow vehicles, use your phone as GPS or give a surveyor layers. The old buttons are in the arrow beside it.": "Haritacıların telefonlarından alın, araçları izleyin, telefonunuzu GPS olarak kullanın veya bir haritacıya katman verin. Eski düğmeler yanındaki oktadır.",
  "Work together with people who use Biruni, give a copy that comes back, or ask for a review. The old buttons are in the arrow beside it.": "Biruni kullanan kişilerle birlikte çalışın, geri gelecek bir kopya verin veya inceleme isteyin. Eski düğmeler yanındaki oktadır.",
  "Show a map or numbers to people who only look and need nothing but a browser. The old buttons are in the arrow beside it.": "Yalnızca bakan ve tarayıcıdan başka bir şeye ihtiyaç duymayan kişilere harita veya sayılar gösterin. Eski düğmeler yanındaki oktadır.",
- "Everything of yours that is shared or open now, who can open it, and a button to stop it.": "Şu anda paylaşılan veya açık olan her şeyiniz, kimin açabileceği ve durdurmak için bir düğme."
+ "Everything of yours that is shared or open now, who can open it, and a button to stop it.": "Şu anda paylaşılan veya açık olan her şeyiniz, kimin açabileceği ve durdurmak için bir düğme.",
+ "Waiting for your answer: {n}": "Yanıtınızı bekleyen: {n}",
+ "It is not certain that the column {old} of the copy is now {new}. Its values are only asked about.": "Kopyadaki {old} sütununun artık {new} olduğu kesin değil. Değerleri yalnızca size sorulur.",
+ "The column {old} of the copy is now {new} here.": "Kopyadaki {old} sütunu artık burada {new}.",
+ "The column {column} of the copy is not here any more (renamed or deleted).": "Kopyadaki {column} sütunu artık burada yok (yeniden adlandırılmış veya silinmiş).",
+ "Save or discard the edits of the layer first, then answer the questions that wait.": "Önce katmandaki düzenlemeleri kaydedin veya atın, ardından bekleyen soruları yanıtlayın.",
+ "{why}": "{why}",
+ "They are kept until you answer them, and checked against the file as it is now.": "Siz yanıtlayana kadar saklanır ve dosyanın şimdiki haliyle karşılaştırılır.",
+ "Questions that waited": "Bekleyen sorular",
+ "Answer them": "Yanıtla",
+ "The questions could not be opened.": "Sorular açılamadı.",
+ "Answer those of {layer} ({n})": "{layer} sorularını yanıtla ({n})",
+ "Questions left open: {n}. The main file's values stay until you decide, here or later from “What came back”.": "Açık kalan sorular: {n}. Siz karar verene kadar ana dosyanın değerleri kalır; burada veya sonra “Geri gelenler”den.",
+ "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature}: kopyada başka bir satırda (kesilip yapıştırılmış ya da aslı silinmiş bir yapıştırma). Hâlâ aynı obje mi?",
+ "It is the same: take the change": "Aynısı: değişikliği al",
+ "It is a new feature: add it": "Yeni bir obje: ekle",
+ "The same feature, or a pasted copy?": "Aynı obje mi, yapıştırılmış bir kopya mı?",
+ "Bring the feature back": "Öğeyi geri getir"
 }

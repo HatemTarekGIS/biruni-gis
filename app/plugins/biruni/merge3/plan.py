@@ -16,7 +16,7 @@ import statistics
 from dataclasses import dataclass, field
 
 from . import Cancelled, core, model, shape, spool, values
-from .model import ASK, LATER, OURS, THEIRS, Merged, Question, State
+from .model import ASK, LATER, NEW, OURS, THEIRS, Merged, Question, State
 
 PAGE = 500
 FREE_SPACE = 100 * 1024 * 1024
@@ -101,6 +101,7 @@ class Patch:
     dels: list = field(default_factory=list)        # [(key, fid, before)]
     columns: list = field(default_factory=list)     # [model.Field] to make first
     later: list = field(default_factory=list)       # [qid] still open
+    uids: dict = field(default_factory=dict)        # {key: the lasting id of a feature that is put back}
 
 
 def _check(feedback):
@@ -170,6 +171,26 @@ def _by_look(merged, base, ours, theirs, info):
     return Merged(ASK, ours.copy(), [], [q] + merged.questions)
 
 
+def _as_new(theirs, columns, schema):
+    """The copy's row as a feature of its own (only what the copy carries), or None when it cannot be added as is."""
+    state = State(theirs.g, {k: v for k, v in theirs.a.items() if k in columns})
+    return None if core._add(state, schema).held is not None else core._add(state, schema).state
+
+
+def _twin(merged, base, ours, theirs, info, columns, schema):
+    """A row that carries the id of a feature but may be a pasted copy of it: nothing of it is taken by itself."""
+    after = merged.state
+    if merged.held is not None or ours is None or after is None:
+        return merged
+    choices = [OURS, THEIRS]
+    if not info.tie and _as_new(theirs, columns, schema) is not None:
+        choices.append(NEW)
+    if after.g == ours.g and after.a == ours.a and NEW not in choices:
+        return merged
+    q = core.question(model.TWIN, "", base, ours, after, tuple(choices), qid=core.FEATURE_ID)
+    return Merged(ASK, ours.copy(), [], [q] + merged.questions)
+
+
 def _missing(merged, base, ours, partial):
     """(Merged, the preset choice) of a feature that was sent and is not in the copy."""
     if ours is None:
@@ -205,6 +226,8 @@ def _build(source, scan, store, feedback):
     counts["same"] = scan.same
     new = {f.name: f for f in source.new_columns}
     with_value = dict.fromkeys(new, 0)
+    asked_before = getattr(source, "refused", {})     # {column: {uid: the value refused then}}
+    changed_since = dict.fromkeys(new, 0)
     load = sorted(set(scan.theirs) | set(scan.added) | set(scan.missing), key=_order)
     ord_ = 0
 
@@ -240,9 +263,18 @@ def _build(source, scan, store, feedback):
                     if not values.empty(v):
                         extra[name] = v
                         with_value[name] += 1
-            merged = core.merge_feature(base, ours, theirs, schema, valid=source.valid)
+                        was = asked_before.get(name)
+                        deleted_here = ours is None and base is not None     # no cell to offer it for
+                        if not deleted_here and (was is None or not isinstance(key, str)
+                                                 or values.canon(was.get(key)) != values.canon(v)):
+                            changed_since[name] += 1
+            ready = getattr(source, "ready", None)        # merge3.waiting: the questions are already known
+            merged = ready[key] if ready is not None else core.merge_feature(base, ours, theirs, schema,
+                                                                             valid=source.valid)
             preset = None
-            if theirs is None:
+            if ready is not None:
+                pass
+            elif theirs is None:
                 if ours is not None:        # sent and not in the copy: always listed with its tick
                     merged, preset = _missing(merged, base, ours, source.partial)
                     if merged is None:
@@ -253,7 +285,9 @@ def _build(source, scan, store, feedback):
             else:
                 if info.problems:
                     merged = _with_problems(merged, base, ours, theirs, info, schema)
-                if info.found_by in BY_LOOK:
+                if info.found_by == "twin":
+                    merged = _twin(merged, base, ours, theirs, info, {f.name for f in source.sent}, schema)
+                elif info.found_by in BY_LOOK:
                     merged = _by_look(merged, base, ours, theirs, info)
 
             adding = ours is None and base is None and theirs is not None
@@ -290,7 +324,7 @@ def _build(source, scan, store, feedback):
 
     columns = {}
     for name, column in new.items():
-        if with_value[name]:
+        if with_value[name] and changed_since[name]:
             n = add_item(("#column", name), "column")
             q = core.question(model.NEW_COLUMN, name, None, None, with_value[name], qid="col:" + name,
                               pattern="column")
@@ -420,6 +454,7 @@ class Plan:
     def patch(self):
         """What the answers so far amount to. Open questions change nothing."""
         out = Patch()
+        out.uids = dict(getattr(self.source, "returning", ()))
         chosen = {}
         for qid, ord_, choice in self._db.execute("SELECT qid, ord, choice FROM ask ORDER BY n"):
             chosen.setdefault(ord_, {})[qid.split("|", 1)[1]] = choice
@@ -437,9 +472,16 @@ class Plan:
         for ord_, key, cls, tie, data in self._db.execute("SELECT ord, key, cls, tie, data FROM item ORDER BY ord"):
             if data is None or tie in blocked:
                 continue
-            merged, _base, ours, _theirs, extra, info = spool.loads(data)
+            merged, _base, ours, theirs, extra, info = spool.loads(data)
             merged = spool.merged_in(merged)
-            after = core.resolve(merged, chosen.get(ord_, {}))
+            answers = chosen.get(ord_, {})
+            if answers.get(core.FEATURE_ID) == NEW:       # it is a feature of its own; the old one stays as it is
+                key = spool.loads(key)
+                state = _as_new(theirs, {f.name for f in self.source.sent}, self.schema)
+                state.a.update({n: v for n, v in extra.items() if n in accepted})
+                out.adds.append((("new", key), state))
+                continue
+            after = core.resolve(merged, answers)
             if after is not None:
                 for name in accepted:
                     if name in extra:

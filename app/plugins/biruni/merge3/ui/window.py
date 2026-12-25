@@ -667,8 +667,8 @@ class MergeWindow(KitDialog):
         # an undo with nothing left to write is still finished here: its features are already back
         settles = any(getattr(p, "settles", False) for _n, _l, p in self.plans)
         self.apply_button.setEnabled(bool(changes or asks or settles) and self._apply is not None)
-        self.open_line.setText(tr("Questions left open: {n}. The main file's values stay until you decide.").format(
-            n=words.count(asks)) if asks else "")
+        self.open_line.setText(tr("Questions left open: {n}. The main file's values stay until you decide, here or "
+                                  "later from “What came back”.").format(n=words.count(asks)) if asks else "")
         self.open_box.setVisible(bool(asks))
 
     # ---- answers -----------------------------------------------------------------------------------------------

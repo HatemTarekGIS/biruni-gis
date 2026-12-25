@@ -5,7 +5,13 @@
 - **One window.** You see what will change, answer the questions, apply, and can undo. "What Came Back" lists every return.
 - **Team rooms.** When a newer save replaces something you wrote, it is kept in the conflicts tab, with "Join both" when the two shapes can be joined.
 - **Columns marked personal** no longer go into a QField field copy.
+- **Questions can wait.** Apply what is clear now and answer the rest later from "What Came Back".
 - **Exporting a large copy** to GeoPackage takes seconds instead of minutes.
+
+### Repaired
+- **Team rooms after a change of host.** A computer could be left with an older map in two cases: when its last change was older than the new host's copy, and when the map had been closed without saving. Every computer now ends with the same map.
+- **A table with a column of files or pictures** is exported to Shapefile and MapInfo without that column, and the column is named. The export used to fail.
+- **Windows.** Text that was cut, columns that were too narrow and colours that did not follow the dark look, in many windows. "Add Data" shows the whole file name first.
 
 ### Good to know
 - **Copies that are already out keep working.** A copy made by an earlier version comes back as before, with more questions where it cannot be known which side changed a value.
@@ -24,7 +30,13 @@
 - **نافذة واحدة.** ترى ما سيتغيّر، وتجيب عن الأسئلة، ثم تطبّق، ويمكنك التراجع. ويعرض الأمر «ما عاد من العمل» كل ما عاد.
 - **غرف الفريق.** إذا حلّ حفظ أحدث محل شيء كتبته، بقي ما كتبته في تبويب التعارضات، مع «دمج الاثنين» إذا أمكن دمج الشكلين.
 - **الأعمدة المعلَّمة شخصية** لم تعد تخرج مع نسخة الميدان في QField.
+- **الأسئلة تنتظر.** طبّق الواضح الآن، وأجب عن الباقي لاحقاً من «ما عاد من العمل».
 - **تصدير نسخة كبيرة** إلى GeoPackage يستغرق ثواني بدلاً من دقائق.
+
+### ما أُصلح
+- **غرف الفريق بعد تغيّر المضيف.** كان جهاز قد يبقى على خريطة أقدم في حالتين: إذا كان آخر تعديل فيه أقدم من نسخة المضيف الجديد، وإذا أُغلقت الخريطة من دون حفظ. صارت الأجهزة كلها تنتهي إلى الخريطة نفسها.
+- **جدول فيه عمود ملفات أو صور** يُصدَّر إلى Shapefile وMapInfo من دون ذلك العمود مع ذكر اسمه، وكان التصدير يفشل.
+- **النوافذ.** نصوص كانت مقصوصة، وأعمدة ضيقة، وألوان لا تتبع المظهر الداكن، في نوافذ كثيرة. وتعرض «إضافة بيانات» اسم الملف كاملاً أولاً.
 
 ### يحسن أن تعرف
 - **النسخ التي أرسلتها من قبل تبقى صالحة.** النسخة التي أنشأها إصدار أقدم تعود كما كانت، مع أسئلة أكثر حين لا يمكن معرفة الطرف الذي غيّر القيمة.

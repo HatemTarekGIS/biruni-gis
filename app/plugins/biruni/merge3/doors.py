@@ -97,7 +97,8 @@ def diwan_return(plugin, path, table, copy_path, layer_id, name, who, old, appli
         undo_run(plugin, path, result.run_id, writer, background=True, applied=applied)
 
     def questions(_result):
-        ui.record.open_record(plugin, path, writer, record, {"name": name, "background": True})
+        ui.record.open_record(plugin, path, writer, record,
+                              {"name": name, "background": True, "applied": applied})
 
     facts = {"background": True, "after_build": _ticket_facts, "ready": unsaved, "on_error": failed,
              "undo": undo, "questions": questions}
@@ -241,7 +242,10 @@ def qfield_return(plugin, project, returned, applied):
             _log.warning("merge3: files left in the field copy: %s", totals["left"])
         applied(totals)
 
-    facts = {"line": "\n".join(lines), "after_build": _ticket_facts, "closed": closed,
+    def questions(_result):
+        open_returns(plugin)
+
+    facts = {"line": "\n".join(lines), "after_build": _ticket_facts, "closed": closed, "questions": questions,
              "kept": tr("The layers are in edit mode: review the changes, then Save Edits - or Undo to go back.")}
     if not listed:
         closed()

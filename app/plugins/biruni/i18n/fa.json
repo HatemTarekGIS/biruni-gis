@@ -13934,5 +13934,22 @@
  "Receive from surveyors' phones, follow vehicles, use your phone as GPS or give a surveyor layers. The old buttons are in the arrow beside it.": "از تلفن نقشه‌برداران دریافت کنید، خودروها را دنبال کنید، تلفن خود را به‌عنوان GPS به کار ببرید یا به نقشه‌بردار لایه بدهید. دکمه‌های قبلی در پیکان کنار آن هستند.",
  "Work together with people who use Biruni, give a copy that comes back, or ask for a review. The old buttons are in the arrow beside it.": "با کسانی که از Biruni استفاده می‌کنند همکاری کنید، نسخه‌ای بدهید که بازمی‌گردد یا درخواست بازبینی کنید. دکمه‌های قبلی در پیکان کنار آن هستند.",
  "Show a map or numbers to people who only look and need nothing but a browser. The old buttons are in the arrow beside it.": "نقشه یا اعداد را به کسانی نشان دهید که فقط می‌بینند و جز مرورگر به چیزی نیاز ندارند. دکمه‌های قبلی در پیکان کنار آن هستند.",
- "Everything of yours that is shared or open now, who can open it, and a button to stop it.": "هر چه از شما اکنون به اشتراک گذاشته شده یا باز است، چه کسی می‌تواند آن را باز کند، و دکمه‌ای برای توقف آن."
+ "Everything of yours that is shared or open now, who can open it, and a button to stop it.": "هر چه از شما اکنون به اشتراک گذاشته شده یا باز است، چه کسی می‌تواند آن را باز کند، و دکمه‌ای برای توقف آن.",
+ "Waiting for your answer: {n}": "در انتظار پاسخ شما: {n}",
+ "It is not certain that the column {old} of the copy is now {new}. Its values are only asked about.": "مشخص نیست که ستون {old} نسخه اکنون {new} باشد. درباره مقادیر آن فقط پرسیده می‌شود.",
+ "The column {old} of the copy is now {new} here.": "ستون {old} نسخه اکنون اینجا {new} است.",
+ "The column {column} of the copy is not here any more (renamed or deleted).": "ستون {column} نسخه دیگر اینجا نیست (تغییر نام یافته یا حذف شده).",
+ "Save or discard the edits of the layer first, then answer the questions that wait.": "ابتدا ویرایش‌های لایه را ذخیره یا رها کنید، سپس به پرسش‌های منتظر پاسخ دهید.",
+ "{why}": "{why}",
+ "They are kept until you answer them, and checked against the file as it is now.": "تا وقتی پاسخ دهید نگه داشته می‌شوند و با وضعیت کنونی پرونده سنجیده می‌شوند.",
+ "Questions that waited": "پرسش‌های در انتظار",
+ "Answer them": "پاسخ دادن",
+ "The questions could not be opened.": "پرسش‌ها باز نشدند.",
+ "Answer those of {layer} ({n})": "پاسخ به پرسش‌های {layer} ({n})",
+ "Questions left open: {n}. The main file's values stay until you decide, here or later from “What came back”.": "پرسش‌های بازمانده: {n}. مقادیر پرونده اصلی تا تصمیم شما می‌ماند، همین‌جا یا بعدها از «آنچه بازگشت».",
+ "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature}: در نسخه در ردیف دیگری است (بریده و چسبانده شده، یا رونوشتی که اصل آن حذف شده). آیا همان عارضه است؟",
+ "It is the same: take the change": "همان است: تغییر را بپذیر",
+ "It is a new feature: add it": "عارضه‌ای تازه است: اضافه کن",
+ "The same feature, or a pasted copy?": "همان عارضه یا رونوشت چسبانده‌شده؟",
+ "Bring the feature back": "بازگرداندن عارضه"
 }

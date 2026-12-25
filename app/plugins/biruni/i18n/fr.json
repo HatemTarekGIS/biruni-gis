@@ -13934,5 +13934,22 @@
  "Receive from surveyors' phones, follow vehicles, use your phone as GPS or give a surveyor layers. The old buttons are in the arrow beside it.": "Recevez depuis les téléphones des topographes, suivez des véhicules, utilisez votre téléphone comme GPS ou donnez des couches à un topographe. Les anciens boutons sont dans la flèche à côté.",
  "Work together with people who use Biruni, give a copy that comes back, or ask for a review. The old buttons are in the arrow beside it.": "Travaillez avec des personnes qui utilisent Biruni, donnez une copie qui revient ou demandez une révision. Les anciens boutons sont dans la flèche à côté.",
  "Show a map or numbers to people who only look and need nothing but a browser. The old buttons are in the arrow beside it.": "Montrez une carte ou des chiffres à des personnes qui ne font que regarder et n'ont besoin que d'un navigateur. Les anciens boutons sont dans la flèche à côté.",
- "Everything of yours that is shared or open now, who can open it, and a button to stop it.": "Tout ce que vous partagez ou avez ouvert en ce moment, qui peut l'ouvrir, et un bouton pour l'arrêter."
+ "Everything of yours that is shared or open now, who can open it, and a button to stop it.": "Tout ce que vous partagez ou avez ouvert en ce moment, qui peut l'ouvrir, et un bouton pour l'arrêter.",
+ "Waiting for your answer: {n}": "En attente de votre réponse : {n}",
+ "It is not certain that the column {old} of the copy is now {new}. Its values are only asked about.": "Il n'est pas certain que la colonne {old} de la copie soit maintenant {new}. Ses valeurs sont seulement demandées.",
+ "The column {old} of the copy is now {new} here.": "La colonne {old} de la copie s'appelle maintenant {new} ici.",
+ "The column {column} of the copy is not here any more (renamed or deleted).": "La colonne {column} de la copie n'est plus ici (renommée ou supprimée).",
+ "Save or discard the edits of the layer first, then answer the questions that wait.": "Enregistrez ou annulez d'abord les modifications de la couche, puis répondez aux questions en attente.",
+ "{why}": "{why}",
+ "They are kept until you answer them, and checked against the file as it is now.": "Elles sont conservées jusqu'à votre réponse et vérifiées avec le fichier tel qu'il est maintenant.",
+ "Questions that waited": "Questions en attente",
+ "Answer them": "Y répondre",
+ "The questions could not be opened.": "Les questions n'ont pas pu être ouvertes.",
+ "Answer those of {layer} ({n})": "Répondre à celles de {layer} ({n})",
+ "Questions left open: {n}. The main file's values stay until you decide, here or later from “What came back”.": "Questions laissées ouvertes : {n}. Les valeurs du fichier principal restent jusqu'à votre décision, ici ou plus tard depuis « Ce qui est revenu ».",
+ "{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was deleted). Is it still the same feature?": "{feature} : dans la copie, il est sur une autre ligne (coupé-collé, ou copie collée dont l'original a été supprimé). Est-ce toujours la même entité ?",
+ "It is the same: take the change": "C'est la même : prendre la modification",
+ "It is a new feature: add it": "C'est une nouvelle entité : l'ajouter",
+ "The same feature, or a pasted copy?": "La même entité, ou une copie collée ?",
+ "Bring the feature back": "Rétablir l'entité"
 }

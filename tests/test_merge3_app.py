@@ -115,6 +115,12 @@ def go():
         from biruni.i18n import tr
 
         plugin = qgis.utils.plugins["biruni"]
+        extra = os.environ.get("MERGE3_STRINGS", "")      # new texts not yet merged into i18n
+        if extra and tr("Cancel") != "Cancel":
+            from biruni import i18n
+
+            with open(extra, encoding="utf-8") as f:
+                i18n._strings.update(json.load(f)["ar"])
         iface = qgis.utils.iface
         window = iface.mainWindow()
         window.resize(1600, 900)
@@ -168,8 +174,8 @@ def go():
             spin(1)
             return w
 
-        def answer(w, choice):
-            card = until(lambda: w.questions.cards(), "a question")[0]
+        def answer(w, choice, at=0):
+            card = until(lambda: w.questions.cards(), "a question")[at]
             QTest.mouseClick(card, Qt.MouseButton.LeftButton)
             spin(0.5)
             picked = next(b for b in card.buttons if b.choice == choice)
@@ -248,6 +254,41 @@ def go():
         shot(w, "d9_again_dark")
         w.close()
         plugin.theme.set_mode("light")
+
+        # ---- a question left for later, answered from the panel ----------------------------------------------
+        change_file(copy, "parcels", {4: "copy 4"})
+        change(layer, {4: "office 4"})
+        spin(1)
+        button(panel, tr("Bring back an edited copy…")).click()
+        w = merge_window(w)
+        until(lambda: w.apply_button.isEnabled(), "keep for later enabled")
+        w.apply_button.click()
+        until(lambda: w.done_writing, "the write")
+        w.close()
+        spin(0.5)
+        spin(0.5)
+        check(panel.waiting_button.isVisible(), f"Diwan panel: a question waits ({panel.waiting_button.text()})")
+        area.ensureWidgetVisible(panel.waiting_button)
+        shot(panel, "d10_panel_waiting")
+        panel.waiting_button.click()
+        rec = until(lambda: getattr(panel, "record_window", None), "the record")
+        until(lambda: getattr(rec, "answer_buttons", None), "the waiting card")
+        shot(rec, "d11_record_waiting")
+        rec.answer_buttons[0].button.click()
+        w = merge_window(w)
+        shot(w, "d12_waiting_question")
+        asked = len(w.questions.cards())
+        for i in range(asked):
+            answer(w, "theirs", min(i, len(w.questions.cards()) - 1))
+        R["steps"][-1][1] += f" [{asked} asked, {w.open_questions()} left]"
+        apply(w, "d13_waiting_applied")
+        layer.reload()
+        got = owners(layer)
+        check(got[4] == "copy 4", f"Diwan: the waiting answer was written ({got})")
+        spin(1)
+        check(not panel.waiting_button.isVisible(), "Diwan panel: nothing waits any more, without a refresh asked")
+        w.close()
+        rec.close()
         panel.close()
 
         # ---- road 3: a QField field copy -----------------------------------------------------------------------
@@ -378,5 +419,5 @@ for lang in ("en", "ar"):
         print("log", merge[:6], flush=True)
     assert not shown, f"windows reached the screen: {shown}"
     assert not R.get("errors") and not R.get("error"), "errors"
-    assert len(R["steps"]) == 10 and all(ok for ok, _m in R["steps"]), R["steps"]
+    assert len(R["steps"]) == 13 and all(ok for ok, _m in R["steps"]), R["steps"]
 print("ALL PASS")

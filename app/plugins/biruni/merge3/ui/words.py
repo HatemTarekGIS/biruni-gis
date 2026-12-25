@@ -267,10 +267,18 @@ def question(row, names=None, schema=None):
         title = tr("{feature} was deleted in the copy and changed here.").format(feature=feature)
         lines = changes(row.base, row.ours, names, schema) if isinstance(row.base, model.State) else []
         choices = _choices(row, tr("Delete it here"), tr("Keep it here"))
+    elif kind == model.TWIN:
+        title = tr("{feature}: in the copy it is on another row (cut and pasted, or a pasted copy whose original was "
+                   "deleted). Is it still the same feature?").format(feature=feature)
+        lines = changes(row.ours, row.theirs, names, schema)
+        choices = [(model.THEIRS, tr("It is the same: take the change")), (model.OURS, keep)]
+        if model.NEW in tuple(row.choices or ()):
+            choices.append((model.NEW, tr("It is a new feature: add it")))
+        choices.append((model.LATER, tr("Decide later")))
     elif kind == model.GONE_HERE:
         title = tr("{feature} was deleted here and changed in the copy.").format(feature=feature)
         lines = changes(row.base, row.theirs, names, schema) if isinstance(row.base, model.State) else []
-        choices = _choices(row, tr("Bring it back"), tr("Leave it deleted"))
+        choices = _choices(row, tr("Bring the feature back"), tr("Leave it deleted"))
     elif kind in (model.FOUND_BY_LOOK, model.UNSURE) and state:
         if kind == model.FOUND_BY_LOOK:
             title = tr("{feature}: its id was not in the copy; it was found by its shape or its values.").format(
@@ -393,6 +401,8 @@ def group_title(group, names=None):
         title = tr("New column {field}").format(field=f)
     elif kind in (model.FOUND_BY_LOOK, model.UNSURE):
         title = tr("Features recognised without their id")
+    elif kind == model.TWIN:
+        title = tr("The same feature, or a pasted copy?")
     elif kind == model.OTHER_SYSTEM:
         title = tr("Another coordinate system")
     else:
