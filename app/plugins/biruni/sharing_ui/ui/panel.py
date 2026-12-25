@@ -130,7 +130,7 @@ class SharingDock(KitDock):
         self.late = None                   # (plan, reason, sentence, next plan) of a way that failed after it worked
         self._unwatch = None
         self._ready = False
-        super().__init__(plugin, NAME, tr("Share"), "share", "", parent)
+        super().__init__(plugin, "BiruniSharing", tr("Share"), "share", "", parent)
         self._ready = True
         self.lister = Lister(plugin, self)
         self._conns.connect(self.lister.changed, self._items_changed)
