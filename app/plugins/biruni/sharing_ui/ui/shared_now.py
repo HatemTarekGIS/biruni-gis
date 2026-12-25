@@ -27,7 +27,7 @@ _log = logging.getLogger("biruni.sharing")
 # ---- words ------------------------------------------------------------------------------------------------------------
 def reach_word(reach):
     return {"open": tr("Open now"), "online": tr("Online"), "paused": tr("Paused"), "out": tr("Sent out"),
-            "back": tr("Came back"), "stopped": tr("Stopped sharing"), "unknown": tr("Not checked")}.get(reach, tr("Not checked"))
+            "back": tr("Came back"), "stopped": tr("Stopped sharing")}.get(reach, tr("Not checked"))
 
 
 def reach_kind(reach):

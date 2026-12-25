@@ -9,15 +9,15 @@ import os
 import sys
 import types
 
-import sharing_testlib as lib
+import sharing_testlib  # noqa: F401 - starts the application with its own profile
 from sharing_testlib import check, finish
 
 from qgis.core import QgsProject, QgsVectorLayer
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QFont
-from qgis.PyQt.QtWidgets import QAbstractButton, QApplication, QLabel, QPushButton, QWidget
+from qgis.PyQt.QtWidgets import QApplication, QLabel, QPushButton, QWidget
 
-from biruni import i18n, sharing_ui
+from biruni import i18n
 from biruni.sharing_ui import facts as factsmod, registry
 from biruni.sharing_ui.model import Facts, Item, Outcome, StopResult
 from biruni.sharing_ui.sources import base
@@ -36,7 +36,7 @@ def language(code):
         for path in sorted(glob.glob(os.path.join(STRINGS, "*", "strings.json"))):
             with open(path, encoding="utf-8") as f:
                 i18n._strings.update(json.load(f).get(code, {}))
-    rtl = Qt.LayoutDirection.RightToLeft if code == "ar" else Qt.LayoutDirection.LeftToRight
+    rtl = Qt.LayoutDirection.RightToLeft if code in ("ar", "fa") else Qt.LayoutDirection.LeftToRight
     QApplication.setLayoutDirection(rtl)
 
 
@@ -292,6 +292,37 @@ def scene(lang, mode):
     settle()
 
 
+def other_languages():
+    """The longer languages: nothing cut on the pages with buttons (no pictures)."""
+    for lang in ("es", "fa", "fr", "pt_BR", "tr"):
+        language(lang)
+        DATA.clear()
+        DATA.update(fake_items())
+        set_facts()
+        p = plugin("light")
+        dock = panel.open_dock(p)
+        sized(dock)
+        settle(150)
+        bad = {}
+        for name, arg in (("home", ""), ("door", "field"), ("door", "team"), ("door", "client"), ("plan", "f_edit"),
+                          ("plan", "t_together"), ("plan", "c_link"), ("shared", "")):
+            dock.navigate(name, arg)
+            settle(100)
+            if cut(dock):
+                bad[f"{name} {arg}"] = cut(dock)[:3]
+        dock.navigate("plan", "c_link")
+        settle()
+        OUTCOME["next"] = lambda plan: Outcome(True, plan.way, ledger_id="x")
+        dock.page.primary.click()
+        settle(200)
+        if cut(dock):
+            bad["receipt"] = cut(dock)[:3]
+        check(not bad, f"{lang}: nothing cut on any page {bad}")
+        panel.close_dock(p)
+        p.mw.close()
+        settle()
+
+
 def switching():
     """The theme changes while the panel is open."""
     language("ar")
@@ -318,5 +349,6 @@ QgsProject.instance().addMapLayer(QgsVectorLayer("Point?crs=EPSG:4326", "a", "me
 for _lang in ("en", "ar"):
     for _mode in ("light", "dark"):
         scene(_lang, _mode)
+other_languages()
 switching()
 finish()

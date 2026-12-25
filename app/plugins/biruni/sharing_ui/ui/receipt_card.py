@@ -56,13 +56,11 @@ class ReceiptCard(Page):
         self.arrival = self.add(Label("", "Good"))
         self.arrival.hide()
         source = _SOURCE_OF.get(plan.way)
-        key = f"files:{outcome.ledger_id}" if outcome.ledger_id else ""
         self._source = source
         self.items = ItemList(dock.lister, self._mine, compact=True, notices=True)
         self.add(self.items)
         self.listed = LineRow("shared", tr("It is now in \"What is shared now\"."), flat=True)
         self.listed.picked.connect(self._shared)
-        self.listed.setVisible(bool(key))
         self.add(self.listed)
         if self.way.who_can == "link":
             self.add(Label(tr("Biruni cannot see who opened it. Open it yourself to test."), "Hint"))

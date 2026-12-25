@@ -4,17 +4,16 @@ Text rule: whatever comes from outside (a phone, a member, a file, a project) go
 only as plain text; ``tip`` makes a tooltip that cannot be read as markup."""
 import html
 
-from qgis.PyQt.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen
-from qgis.PyQt.QtWidgets import (QAbstractButton, QApplication, QBoxLayout, QHBoxLayout, QLabel, QPushButton,
+from qgis.PyQt.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabel, QPushButton,
                                  QSizePolicy, QVBoxLayout, QWidget)
 
 from ... import icons
 from ...commands import CATALOG
 from ...i18n import tr
 from ...ui_kit import tokens as tk
-from ...ui_kit.draw import Themed, focus_ring, hairline, smooth, visual, widget_font
-from ...ui_kit.flow import FlowLayout
+from ...ui_kit.draw import Themed, focus_ring, hairline, smooth, visual
 from .. import registry, words
 
 # marks that reorder text around them: never accepted from outside

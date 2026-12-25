@@ -90,7 +90,8 @@ class HomePage(Page):
         self.go.emit("shared", "")
 
     def _label_ribbon(self):
-        text = tr("Show the old buttons again") if ribbon_mode() == "doors" else tr("Show the three doors on the ribbon")
+        doors = ribbon_mode() == "doors"
+        text = tr("Show the old buttons again") if doors else tr("Show the three doors on the ribbon")
         self.old.set_title(text)
 
     def _ribbon(self, _key):

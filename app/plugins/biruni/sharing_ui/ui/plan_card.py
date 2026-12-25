@@ -166,7 +166,8 @@ class PlanCard(Page):
             for kind, sentence in rows:
                 line = QHBoxLayout()
                 line.setSpacing(8)
-                line.addWidget(StatusGlyph("warning" if kind == "columns" else "info", 16), 0, Qt.AlignmentFlag.AlignTop)
+                sign = StatusGlyph("warning" if kind == "columns" else "info", 16)
+                line.addWidget(sign, 0, Qt.AlignmentFlag.AlignTop)
                 line.addWidget(Label(sentence), 1)
                 inner.addLayout(line)
             col.addWidget(card)

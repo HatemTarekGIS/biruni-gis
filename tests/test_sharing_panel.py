@@ -7,7 +7,7 @@ import sys
 import time
 import types
 
-import sharing_testlib as lib
+import sharing_testlib  # noqa: F401 - starts the application with its own profile
 from sharing_testlib import check, finish
 
 from qgis.core import QgsProject, QgsVectorLayer
@@ -24,7 +24,7 @@ from biruni.sharing_ui.ui import panel, privacy, receipt_card, strip
 from biruni.sharing_ui.ui.door_page import DoorPage, LineRow, focus_chain
 from biruni.sharing_ui.ui.plan_card import PlanCard
 from biruni.sharing_ui.ui.receipt_card import ReceiptCard
-from biruni.sharing_ui.ui.shared_now import ItemRow, SharedNow
+from biruni.sharing_ui.ui.shared_now import SharedNow
 from biruni.ui_kit import testing
 from biruni.ui_kit.dock import KitDock
 
