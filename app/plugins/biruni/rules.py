@@ -315,7 +315,7 @@ class RulesDialog(QDialog):
         self.plugin = plugin
         self.layer = layer
         self.setWindowTitle(tr("Field Rules") + f" - {layer.name()}")
-        self.resize(940, 520)
+        self.resize(1040, 520)
         v = QVBoxLayout(self)
         v.setContentsMargins(18, 14, 18, 12)
         intro = QLabel(tr("Decide what each field must contain and what it fills by itself. The rules apply in "
@@ -357,7 +357,8 @@ class RulesDialog(QDialog):
                 self.table.setCellWidget(r, c, w)
             self.rows.append((fld.name(), req.findChild(QCheckBox), uni.findChild(QCheckBox), vals, mn, mx, auto,
                               vals.text()))
-        self.table.resizeColumnsToContents()
+        # sized again once the window is styled: sized here only, the headers of the tick columns were cut
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         v.addWidget(self.table, 1)
         bb = QDialogButtonBox()

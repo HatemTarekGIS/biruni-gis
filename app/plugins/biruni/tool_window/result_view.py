@@ -221,6 +221,7 @@ def _qss(t):
 #ResultBody QPushButton#RPrimary {{ background: {t['accent']}; color: {t['accent_text']};
     border-color: {t['accent']}; font-weight: 600; }}
 #ResultBody QPushButton#RPrimary:hover {{ background: {t['accent_hover']}; }}
+#ResultBody QPushButton#RPrimary:disabled {{ background: {t['mid']}; color: {t['text_disabled']}; }}
 #ResultBody QPushButton#RLink {{ background: transparent; border: none; color: {t['accent']}; padding: 2px 4px; }}
 #ResultBody QPushButton#RLink:hover {{ text-decoration: underline; }}
 #ResultBody QPlainTextEdit {{ background: {t['base']}; color: {t['text']}; border: 1px solid {t['border']};

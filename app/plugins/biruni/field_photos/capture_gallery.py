@@ -40,9 +40,9 @@ TYPE_ICON = {"text": "abc", "number": "number", "integer": "number", "choice": "
              "info": "info-circle"}
 
 
-def ic(name, color, fallback="info-circle"):
+def ic(name, color, fallback="info-circle", soft=False):
     """A Tabler icon in a colour; a missing file falls back to a plain one so a row never lacks its picture."""
-    return icons.icon(name if icons.exists(name) else fallback, color)
+    return icons.icon(name if icons.exists(name) else fallback, color, soft=soft)
 
 
 def node_kind(node):

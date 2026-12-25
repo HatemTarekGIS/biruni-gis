@@ -1,0 +1,26 @@
+{
+ "ar": {
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "الخريطة كما تظهر على الشاشة، صورةً أو ملف PDF. للوحة بعنوان ومفتاح خريطة استخدم استوديو الخرائط.",
+  "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "كل مركبة متابَعة على الخريطة وفي جدول: متحركة أو متوقفة أو صامتة، وسرعتها، ومتى أكدت مكانها آخر مرة، ومسافة اليوم، مع التنبيهات ورحلات اليوم وتقرير Excel."
+ },
+ "es": {
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "El mapa tal como se ve, como imagen o PDF. Para una lámina con título y leyenda use el Estudio de mapas.",
+  "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "Cada vehículo seguido en el mapa y en una tabla: en movimiento, detenido o sin señal, su velocidad, cuándo confirmó su posición por última vez y la distancia de hoy, con alertas, los viajes de un día y un informe de Excel."
+ },
+ "fa": {
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "نقشه همان‌گونه که روی صفحه است، به‌صورت تصویر یا PDF. برای برگه‌ای با عنوان و راهنما از استودیوی نقشه استفاده کنید.",
+  "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "همه خودروهای ردیابی‌شده روی نقشه و در یک جدول: در حرکت، متوقف یا بی‌خبر، سرعت، آخرین زمانی که مکان خود را تأیید کرد و مسافت امروز، همراه با هشدارها، سفرهای یک روز و گزارش Excel."
+ },
+ "fr": {
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "La carte telle qu’à l’écran, en image ou PDF. Pour une planche avec titre et légende, utilisez le Studio cartographique.",
+  "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "Chaque véhicule suivi, sur la carte et dans un tableau : en mouvement, arrêté ou silencieux, sa vitesse, la dernière confirmation de sa position et la distance du jour, avec des alertes, les trajets d’une journée et un rapport Excel."
+ },
+ "pt_BR": {
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "O mapa como está na tela, em imagem ou PDF. Para uma folha com título e legenda, use o Estúdio de mapas.",
+  "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "Cada veículo rastreado no mapa e em uma tabela: em movimento, parado ou sem sinal, sua velocidade, quando confirmou a posição pela última vez e a distância de hoje, com alertas, as viagens de um dia e um relatório do Excel."
+ },
+ "tr": {
+  "The map as it is on the screen, as a picture or a PDF. For a sheet with a title and a legend use Map Studio.": "Ekrandaki harita, resim veya PDF olarak. Başlıklı ve lejantlı pafta için Harita Stüdyosu’nu kullanın.",
+  "Every tracked vehicle on the map and in a table: moving, stopped or silent, its speed, when it last confirmed its place and today's distance, with alerts, the trips of a day and an Excel report.": "İzlenen her araç haritada ve bir tabloda: hareket halinde, durmuş ya da sessiz; hızı, konumunu en son ne zaman doğruladığı ve bugünkü mesafe; uyarılar, bir günün seferleri ve Excel raporuyla birlikte."
+ }
+}
