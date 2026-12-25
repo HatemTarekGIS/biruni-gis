@@ -495,9 +495,13 @@ def changed_on_both_sides():
 
     class Plugin:
         iface = Iface(lyr)
+    from biruni import merge3
+
+    merge3.set_enabled("qfield", False)         # the previous way's window
     dlg = qfield_dialog.BringBackDialog(Plugin())
     dlg.path.setText(folder)
     dlg._compare()
+    merge3.set_enabled("qfield", True)
     check(dlg.unsure.count() == 2 and not dlg.apply_btn.isEnabled(), "the window lists them and has nothing to apply")
     dlg.done(0)
     qfield.apply_field_changes(prj, diff, include_conflicts=True, commit=True)

@@ -93,7 +93,7 @@ def _move(data, fn):
 
 
 # ---- export -----------------------------------------------------------------------------------------------------
-def export(path, table, out_path, driver=None, leave_out=(), to="", by=""):
+def export(path, table, out_path, driver=None, leave_out=(), to="", by="", feedback=None):
     """Diwan.export, then the ticket. -> features written. A ticket that cannot be made never fails the export: the
     copy then comes back the way an older one does."""
     from ...diwan.store import SIDE, UID_FIELD, Diwan, DiwanError, now
@@ -125,7 +125,7 @@ def export(path, table, out_path, driver=None, leave_out=(), to="", by=""):
             elif driver == "KML" and main.schema.geom != model.NONE and main.srs is not None:
                 pipeline, count = _export_kml(d, main, table, out_path, path, leave_out, side)
             else:
-                count = d.export(table, out_path, driver, leave_out)
+                count = d.export(table, out_path, driver, leave_out, feedback)
                 with open(out_path + SIDE, encoding="utf-8") as fh:
                     side = json.load(fh)
             try:
@@ -687,6 +687,7 @@ def _close_ticket(path, table, plan, applied, undo_of):
     finally:
         main.close()
     ticket.close(made, applied.run_id, plan.source.seen(plan.table_n, born, after))
+    made.shut()             # the window stays open: nothing of it holds the ticket, so "Forget" works
     ticket.prune(path)
 
 

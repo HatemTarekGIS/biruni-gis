@@ -424,6 +424,9 @@ dlg.out.edit.setText(os.path.join(tmp, "dialog field"))
 dlg._run()
 sent = [d for d in os.listdir(os.path.join(tmp, "dialog field"))] if os.path.exists(os.path.join(tmp, "dialog field")) else []
 check(sent == ["Demo - field"], f"send dialog made the field copy {sent}")
+from biruni import merge3  # noqa: E402
+
+merge3.set_enabled("qfield", False)         # this dialog's table is the previous way; test_merge3_wiring has the new one
 dlg = qfield_dialog.BringBackDialog(plugin)
 dlg.path.setText(folder)
 dlg._compare()

@@ -4,6 +4,7 @@ Everything that comes from the copy or from the file (a value, a feature's label
 goes through ``clean``: control and direction-override characters are shown as marks, long values are cut, and long
 runs get a break point so they never widen a window. The labels that show these texts are plain text."""
 import unicodedata
+from datetime import datetime
 
 from ...i18n import format_number, is_rtl, tr
 from ...ui_kit import fmt
@@ -53,9 +54,14 @@ def name(text, limit=MAX_NAME):
     return FSI + clean(text, limit) + PDI
 
 
+def quoted(text):
+    """``text`` between the quotation marks of the interface language."""
+    return tr("“{text}”").format(text=text)
+
+
 def column(field, names=None):
-    """A column by its alias in «»."""
-    return "«" + name((names or {}).get(field) or field) + "»"
+    """A column by its alias, between quotation marks."""
+    return quoted(name((names or {}).get(field) or field))
 
 
 def count(n):
@@ -65,6 +71,11 @@ def count(n):
 def when(text):
     """A date or date and time as it is said in the interface language; other text as it is."""
     text = str(text or "")
+    if len(text) > 16 and text.endswith("Z"):            # the Diwan's log is in UTC: said in this computer's time
+        try:
+            text = datetime.fromisoformat(text).astimezone().isoformat()
+        except (ValueError, OverflowError, OSError):
+            pass
     if len(text) >= 10 and text[4:5] == "-" and text[7:8] == "-":
         shown = fmt.date(text[:10])
         clock = text[11:16] if len(text) >= 16 and text[13:14] == ":" else ""
@@ -215,6 +226,8 @@ def _choices(row, theirs, ours, later=None):
 
 def question(row, names=None, schema=None):
     """(title, detail, [(choice, label)]) of one plan.Row."""
+    if row.note == "said":       # the host wrote the words itself (the Diwan's branches, the team room)
+        return row.label, "\n".join(row.ours or ()), list(row.choices)
     feature = name(row.label)
     field = column(row.field, names) if row.field else ""
     take, keep = tr("Take the copy's"), tr("Keep what is here")
@@ -322,7 +335,7 @@ def question(row, names=None, schema=None):
             title = tr("{feature}: the column {field} is no longer here.").format(feature=feature, field=field)
         elif row.field and number:
             title = tr("{feature}: the copy holds {value} in {field}, which is a number column here.").format(
-                feature=feature, value="«" + value(row.theirs) + "»", field=field)
+                feature=feature, value=quoted(value(row.theirs)), field=field)
         elif row.field:
             title = tr("{feature}: the copy's value in {field} cannot be stored here.").format(
                 feature=feature, field=field)
@@ -346,6 +359,8 @@ def question(row, names=None, schema=None):
 def group_title(group, names=None):
     """The heading of one kind of question ("like this")."""
     kind, field = group.kind, group.field
+    if kind == "said":           # the host's own heading
+        return field
     pattern = group.like.split("|", 2)[2] if group.like.count("|") >= 2 else ""
     f = column(field, names) if field else ""
     if pattern in ("room", "overwritten"):

@@ -88,6 +88,7 @@ class _Held:
         self.busy = 0
         self.closing = False
         self.plans = []
+        self.closed = None          # called once, after the plans are closed
 
     def start(self):
         with self.lock:
@@ -112,6 +113,12 @@ class _Held:
             except Exception:  # noqa: BLE001 - a file that cannot be removed is left for the temp folder
                 _log.warning("merge3: a plan could not be closed", exc_info=True)
         self.plans = []
+        done, self.closed = self.closed, None
+        if callable(done):
+            try:
+                done()
+            except Exception:  # noqa: BLE001
+                _log.warning("merge3: what was to follow the window's closing failed", exc_info=True)
 
 
 def _count_work(args, feedback):
@@ -205,10 +212,10 @@ class Legend(QWidget):
 
     SAMPLE = 26
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, labels=None):
         super().__init__(parent)
-        self.items = ((style.HERE, tr("Here")), (style.THEIRS, tr("In the copy")),
-                      (style.BASE, tr("When the copy was made")))
+        labels = labels or (tr("Here"), tr("In the copy"), tr("When the copy was made"))
+        self.items = tuple(zip((style.HERE, style.THEIRS, style.BASE), labels))
         self.setMinimumHeight(20)
 
     def paintEvent(self, _event):
@@ -268,6 +275,7 @@ class MergeWindow(KitDialog):
         self.facts = dict(facts or {})
         self._apply = apply
         self._held = _Held()
+        self._held.closed = self.facts.get("closed")
         self.plans = []
         self.summary = []          # per plan: [changes, open, information]
         self.current = 0
@@ -455,12 +463,31 @@ class MergeWindow(KitDialog):
 
     def set_plans(self, plans):
         self.plans = plans
+        self._facts_from(plans)
         self.summary = [[0, p.open(), 0] for _n, _l, p in plans]
         self.stack.show_content()
         self.apply_button.show()
         self._fill_layers()
         self.show_plan(0)
         self._count(first=True)
+
+    def _facts_from(self, plans):
+        """What is only known once the copy has been read: the title's second line and the roads' notes."""
+        try:
+            after = self.facts.get("after_build")
+            if callable(after):
+                self.facts.update(after(plans))
+                self.header.set_text(self.windowTitle(), self._subtitle())
+            lines = [self.facts["line"]] if self.facts.get("line") else []
+            for _n, _l, plan in plans:
+                for text, values in getattr(plan, "notes", ()):
+                    line = tr(text).format(**{k: words.name(v) for k, v in values.items()})
+                    if line not in lines:
+                        lines.append(line)
+            self.line.setText(words.directed("\n".join(lines)))
+            self.line.setVisible(bool(lines))
+        except Exception:  # noqa: BLE001 - a note that cannot be said never stops the window
+            _log.warning("merge3: the notes of a comparison could not be shown", exc_info=True)
 
     def _size(self):
         total = 0
@@ -741,6 +768,11 @@ class MergeWindow(KitDialog):
         if self._apply is None or self.done_writing or self._counting or self._job == "apply":
             return
         self.pages.setCurrentWidget(self.main_scroll)
+        ready = self.facts.get("ready")
+        why = ready() if callable(ready) else ""
+        if why:
+            self._say("warning", why)
+            return
         if self.facts.get("background"):
             self._job = "apply"
             self._set_writing(True)

@@ -2,6 +2,7 @@
 the activity of the room."""
 import datetime as dt
 import json
+import logging
 import os
 import threading
 import time
@@ -17,11 +18,15 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QD
                                  QMessageBox, QPushButton, QRadioButton, QScrollArea, QShortcut,
                                  QStackedWidget, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from .. import merge3
 from ..i18n import tr
+from ..merge3.ui import mapview, words
+from ..merge3.ui.cards import QuestionList, said
+from ..merge3.ui.window import Legend
 from ..open_project import leave_current, temporary_with_features
 from ..statusbar import feed
 from ..ui_kit.dialogs import run_dialog
-from . import area, current, drive_ui, provenance, rules, rules_ui, session, wire
+from . import area, current, drive_ui, features, provenance, rules, rules_ui, session, wire
 from .overlay import Overlay, color_of
 from ..safe_text import bar_text
 from ..safe_text import shown as safe_shown
@@ -64,6 +69,53 @@ def _dot(color, size=10):
 
 
 # ---- small charts ---------------------------------------------------------------------------------------
+def _conflict_lines(c):
+    """One line per thing a conflict is about."""
+    other = c.get("other") or "?"
+    lww = c.get("mode") == "lww"
+    parts = []
+    for item in c.get("items", []):
+        if item.get("gone"):
+            parts.append(tr("the column {f} was deleted: yours “{a}”").format(f=item["field"], a=item["mine"]))
+        elif item["what"] == "field":
+            parts.append(tr("{f}: yours “{a}”, {o}'s “{b}”").format(f=item["field"], a=item["mine"],
+                                                                  b=item["theirs"], o=other))
+        elif item["what"] == "geometry":
+            if item.get("nodes"):
+                parts.append(tr("the shape: common corner moved two ways ({n} node)").format(n=len(item["nodes"]))
+                             if len(item["nodes"]) == 1 else
+                             tr("the shape: {n} common corners moved two ways").format(n=len(item["nodes"])))
+            elif lww:        # the newest save won: nothing says the two moved the same points
+                parts.append(tr("the shape: {o}'s newer save replaced yours").format(o=other))
+            else:
+                parts.append(tr("the shape: you and {o} moved the same vertices").format(o=other))
+        elif item["what"] == "deleted":
+            parts.append(tr("{o} deleted it while you edited it").format(o=other))
+        elif item["what"] == "delete":
+            parts.append(tr("you deleted it while {o} edited it").format(o=other))
+    return parts
+
+
+def _shown(v):
+    """A value of a room state as words.value takes it (dates, binaries and lists are kept there as small
+    objects, edit_journal.encode)."""
+    if isinstance(v, dict) and v.get("$") in ("datetime", "date", "time"):
+        return str(v.get("v", "")).replace("T", " ")
+    if isinstance(v, dict) and "v" in v:
+        return str(v["v"])
+    return v
+
+
+class _CardPage:
+    """``fetch(offset, limit)`` of one layer's cards: built only for the page that is shown."""
+
+    def __init__(self, dock, conflicts):
+        self.dock, self.conflicts = dock, conflicts
+
+    def __call__(self, offset, limit):
+        return [self.dock._card(c) for c in self.conflicts[offset:offset + limit]]
+
+
 class Spark(QWidget):
     """Changes per minute over the last half hour."""
 
@@ -683,6 +735,29 @@ class TeamDock(QDockWidget):
         self.conflicts = QListWidget()
         self.conflicts.setWordWrap(True)
         cfv.addWidget(self.conflicts, 1)
+        # the merge engine's cards, in place of the list and its buttons (which stay for the previous way)
+        self.lost_note = QLabel()
+        self.lost_note.setObjectName("GpsHint")
+        self.lost_note.setWordWrap(True)
+        self.lost_note.hide()
+        cfv.addWidget(self.lost_note)
+        self.cards = QuestionList()
+        self.cards.decided.connect(self._card_decided)
+        self.cards.picked.connect(self._card_picked)
+        self.cards_scroll = QScrollArea()
+        self.cards_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.cards_scroll.setWidgetResizable(True)
+        self.cards_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # the cards wrap
+        self.cards_scroll.setWidget(self.cards)
+        self.cards_scroll.viewport().setAutoFillBackground(False)
+        self.cards.setAutoFillBackground(False)
+        cfv.addWidget(self.cards_scroll, 1)
+        self.legend = Legend(labels=(tr("There now"), tr("Yours"), tr("Before")))
+        self.legend.hide()
+        cfv.addWidget(self.legend)
+        self._cards_for = None
+        self._cards_by = {}
+        self._shapes = None
         crow = QHBoxLayout()
         show = QPushButton(tr("Show"))
         show.clicked.connect(self._show_conflict)
@@ -692,6 +767,7 @@ class TeamDock(QDockWidget):
         theirs.clicked.connect(lambda: self._resolve(False))
         for b in (show, mine, theirs):
             crow.addWidget(b)
+        self.conflict_buttons = (show, mine, theirs)
         cfv.addLayout(crow)
         self.tabs.addTab(conf, tr("Conflicts"))
         # activity
@@ -1021,24 +1097,7 @@ class TeamDock(QDockWidget):
         cs = n.store.open_conflicts()
         for c in cs:
             lyr = n.layers.get(c["layer"])
-            parts = []
-            for item in c.get("items", []):
-                if item.get("gone"):
-                    parts.append(tr("the column {f} was deleted: yours «{a}»").format(f=item["field"], a=item["mine"]))
-                elif item["what"] == "field":
-                    parts.append(tr("{f}: yours «{a}», {o}'s «{b}»").format(f=item["field"], a=item["mine"],
-                                                                          b=item["theirs"], o=c.get("other") or "?"))
-                elif item["what"] == "geometry":
-                    if item.get("nodes"):
-                        parts.append(tr("the shape: common corner moved two ways ({n} node)").format(n=len(item["nodes"]))
-                                     if len(item["nodes"]) == 1 else
-                                     tr("the shape: {n} common corners moved two ways").format(n=len(item["nodes"])))
-                    else:
-                        parts.append(tr("the shape: you and {o} moved the same vertices").format(o=c.get("other") or "?"))
-                elif item["what"] == "deleted":
-                    parts.append(tr("{o} deleted it while you edited it").format(o=c.get("other") or "?"))
-                elif item["what"] == "delete":
-                    parts.append(tr("you deleted it while {o} edited it").format(o=c.get("other") or "?"))
+            parts = _conflict_lines(c)
             it = QListWidgetItem(f"{lyr.name() if lyr else c['layer']} · #{c['fid']}\n" + "\n".join(parts))
             it.setData(Qt.ItemDataRole.UserRole, c)
             self.conflicts.addItem(it)
@@ -1046,6 +1105,7 @@ class TeamDock(QDockWidget):
                 self.conflicts.blockSignals(True)     # the same choice as before: the map stays where it is
                 self.conflicts.setCurrentItem(it)
                 self.conflicts.blockSignals(False)
+        self._fill_cards(cs)
         self.tabs.setTabText(2, tr("Conflicts") + (f" ({len(cs)})" if cs else ""))
         if host and n.hub is not None:
             self.door.blockSignals(True)
@@ -1822,6 +1882,116 @@ class TeamDock(QDockWidget):
             lyr.selectByIds([f.id()])
             self.canvas.zoomToSelected(lyr)
 
+    # ---- conflicts as cards (merge engine) ------------------------------------------------------------
+    def _fill_cards(self, conflicts):
+        """Built again only when the open conflicts change, so that a refresh never moves the page under the
+        user. Only the page shown is worked out (the current shapes are read for "Join both")."""
+        engine = merge3.enabled("room")
+        self.conflicts.setVisible(not engine)
+        for b in self.conflict_buttons:
+            b.setVisible(not engine)
+        self.cards_scroll.setVisible(engine)
+        dropped = self.node.store.get("lww_dropped", 0) if self.node is not None else 0
+        self.lost_note.setText(tr("Older unanswered records of replaced values were removed to keep the list short: "
+                                  "{n}").format(n=dropped) if dropped else "")
+        self.lost_note.setVisible(bool(dropped))
+        if not engine:
+            self.legend.hide()
+            return
+        key = (id(self.node), tuple(c["id"] for c in conflicts))
+        if key == self._cards_for:
+            return
+        self._cards_for = key
+        self._cards_by = {str(c["id"]): c for c in conflicts}
+        self._clear_shapes()
+        by_layer = {}
+        for c in conflicts:
+            by_layer.setdefault(c["layer"], []).append(c)
+        groups = []
+        for layer, got in by_layer.items():
+            lyr = self.node.layers.get(layer)
+            groups.append((layer, words.name(lyr.name() if lyr else layer), len(got), _CardPage(self, got)))
+        self.cards.set_said(groups)
+
+    def _card(self, c):
+        """One conflict as one card: what happened in words, and what may be done about it."""
+        who = words.name(c.get("other") or "?")
+        lww = c.get("mode") == "lww"
+        items = c.get("items", [])
+        kinds = {i.get("what") for i in items}
+        if not lww:
+            lines = [words.clean(x, 400) for x in _conflict_lines(c)]
+            return said(str(c["id"]), tr("Feature {n}").format(n=words.count(c["fid"])), lines,
+                        [("mine", tr("Keep mine")), ("keep", tr("Keep theirs"))])
+        if "deleted" in kinds:
+            title = tr("Feature {n}: {name} deleted it with a newer save. What you wrote is kept here.")
+        elif "delete" in kinds:
+            title = tr("Feature {n}: you deleted it, and a newer save by {name} brought it back.")
+        else:
+            title = tr("Feature {n}: {name} saved a newer change to it. Theirs is there now; yours is kept here.")
+        lines = []
+        for i in items:
+            if i.get("what") == "field":
+                lines.append(tr("{field}: yours {mine}, there now {now}").format(
+                    field=words.column(i["field"]), mine=words.value(_shown(i.get("mine"))),
+                    now=words.value(_shown(i.get("theirs")))))
+        choices = [("mine", tr("Put mine back")), ("keep", tr("Keep what is there now"))]
+        shapes = [i for i in items if i.get("what") == "geometry"]
+        if shapes:
+            lines.append(tr("The shape: your change is not in the shape that is there now."))
+            if self._can_join(c, shapes):
+                choices.append(("join", tr("Join both")))
+            else:
+                lines.append(tr("The two shapes cannot be joined: choose one of them."))
+        return said(str(c["id"]), title.format(n=words.count(c["fid"]), name=who), lines, choices)
+
+    def _can_join(self, c, shapes):
+        from ..merge3.roads import room
+
+        lyr = self.node.layers.get(c["layer"])
+        cur = features.stored_state(lyr, c["fid"]) if lyr is not None else None
+        return cur is not None and all(room.join_both(i, cur.get("g")) is not None for i in shapes)
+
+    def _card_decided(self, qids, choice, _like, _min_move):
+        try:
+            c = self._cards_by.get(qids[0]) if qids else None
+            if c is None or self.node is None:
+                return
+            self._clear_shapes()
+            if choice == "join":
+                if not self.node.resolve(c, True, join=True):
+                    self._bar(tr("The two shapes cannot be joined: choose one of them."), 1, 8)
+            else:
+                self.node.resolve(c, choice == "mine")
+            self._cards_for = None              # the pressed button comes up again if the conflict stays open
+            self._refresh.start()
+        except Exception:  # noqa: BLE001 - a slot
+            logging.getLogger("biruni.merge3").exception("conflict decision")
+            self._bar(tr("The decision could not be kept."), 1, 8)
+
+    def _card_picked(self, row):
+        """The shape there now (solid), yours (dashed) and the one both started from (dotted)."""
+        try:
+            c = self._cards_by.get(row.qid)
+            lyr = self.node.layers.get(c["layer"]) if c is not None and self.node is not None else None
+            if lyr is None:
+                return
+            before = next((i.get("base") for i in c.get("items", []) if i.get("what") == "geometry"), None)
+            mine = (c.get("mine") or {}).get("g")
+            cur = features.stored_state(lyr, c["fid"]) if c.get("mode") == "lww" else c.get("theirs")
+            if self._shapes is None:
+                self._shapes = mapview.Shapes(self.canvas, self)
+            drawn = self._shapes.show(*(bytes.fromhex(g) if g else None for g in (before, (cur or {}).get("g"), mine)),
+                                      layer_id=lyr.id())
+            self.legend.setVisible(drawn)
+        except Exception:  # noqa: BLE001 - a slot
+            logging.getLogger("biruni.merge3").warning("conflict shapes", exc_info=True)
+
+    def _clear_shapes(self):
+        if self._shapes is not None:
+            self._shapes.clear()
+        self.legend.hide()
+
     def _current_conflict(self):
         it = self.conflicts.currentItem()
         return it.data(Qt.ItemDataRole.UserRole) if it else None
@@ -2056,6 +2226,9 @@ class TeamDock(QDockWidget):
                          "Allow it on private networks."), 1, 12)
 
     def shutdown(self):
+        if self._shapes is not None:
+            self._shapes.teardown()
+            self._shapes = None
         self._live.stop()
         self._pending_timer.stop()
         self.overlay.clear()

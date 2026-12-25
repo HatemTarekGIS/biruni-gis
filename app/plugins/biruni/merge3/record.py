@@ -48,6 +48,15 @@ class RunInfo:
     counts: dict
     open: int = 0
     undone: str = ""
+    is_undo: bool = False       # this run took another one back
+
+    @property
+    def run_id(self):
+        return self.id
+
+    @property
+    def when(self):
+        return self.at
 
 
 def _db_path(target):
@@ -72,6 +81,24 @@ def _connect(target):
     con = sqlite3.connect(_db_path(target), timeout=30)
     con.executescript(_SCHEMA)
     return con
+
+
+def _reading(target):
+    """A connection to the record of ``target``, or None when nothing was ever recorded: looking creates no folder,
+    no file and no table."""
+    path = os.path.join(ticket.box_for(target), "record.sqlite")
+    if target.lower().endswith(".gpkg") and os.path.isfile(target):
+        con = sqlite3.connect(target, timeout=5)
+        try:
+            if con.execute("SELECT 1 FROM sqlite_master WHERE name='diwan_merge_runs'").fetchone():
+                path = target
+        except sqlite3.Error:
+            pass
+        finally:
+            con.close()
+    if not os.path.isfile(path):
+        return None
+    return sqlite3.connect(path, timeout=30)
 
 
 def _file_hash(path):
@@ -146,21 +173,27 @@ def write(target, run, plan, applied, patch=None, written=None):
 
 def runs(target):
     """-> [RunInfo], newest first."""
-    con = _connect(target)
+    con = _reading(target)
+    if con is None:
+        return []
     try:
         opened = dict(con.execute("SELECT run_id, COUNT(*) FROM diwan_merge_items WHERE kind='question' AND "
                                   "decided IS NULL GROUP BY run_id"))
-        return [RunInfo(i, at, by, source, road, tgt, json.loads(counts or "{}"), opened.get(i, 0), undone or "")
-                for i, at, by, source, road, tgt, counts, undone in con.execute(
-                    "SELECT id, at, by, source, road, target, counts, undone FROM diwan_merge_runs "
-                    "ORDER BY rowid DESC")]
+        rows = con.execute("SELECT id, at, by, source, road, target, counts, undone FROM diwan_merge_runs "
+                           "ORDER BY rowid DESC").fetchall()
+        undos = {r[7] for r in rows if r[7]}              # "undone" of a run names the run that took it back
+        return [RunInfo(i, at, by, source, road, tgt, json.loads(counts or "{}"), opened.get(i, 0), undone or "",
+                        i in undos)
+                for i, at, by, source, road, tgt, counts, undone in rows]
     finally:
         con.close()
 
 
 def questions(target, run_id=None):
     """-> [plan.Row] still open."""
-    con = _connect(target)
+    con = _reading(target)
+    if con is None:
+        return []
     try:
         sql = "SELECT data FROM diwan_merge_items WHERE kind='question' AND decided IS NULL"
         args = ()

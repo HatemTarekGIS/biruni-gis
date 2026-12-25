@@ -19,6 +19,7 @@ Return: the field folder (or its GeoPackage, or a ZIP of it) is compared with
 import hashlib
 import filecmp
 import json
+import logging
 import math
 import os
 import shutil
@@ -37,6 +38,7 @@ from qgis.PyQt.QtCore import QMetaType, QTimer
 from .. import safe_files
 from ..i18n import tr
 from ..stored_layer import unfiltered
+from .columns import marked
 from .webmap import json_value
 
 MANIFEST = "biruni_field.json"
@@ -125,13 +127,20 @@ def _table_name(name, used):
     return cand
 
 
+def personal_columns(layer):
+    """The columns of ``layer`` the user marked personal: a field copy does not carry them (bringing it back leaves
+    them as they are)."""
+    return {n for n in marked(layer) if layer.fields().indexOf(n) >= 0}
+
+
 def _kept_fields(layer):
     """(index, QgsField) copied to the field table: everything but the
-    provider's own key column and an earlier tracking column."""
+    provider's own key column, an earlier tracking column and the columns marked personal."""
     pk = set(layer.dataProvider().pkAttributeIndexes()) if layer.providerType() == "ogr" else set()
     out = []
+    private = personal_columns(layer)
     for i, f in enumerate(layer.fields()):
-        if i in pk or f.name().lower() in ("fid", SRC_FIELD):
+        if i in pk or f.name().lower() in ("fid", SRC_FIELD) or f.name() in private:
             continue
         out.append((i, f))
     return out
@@ -331,6 +340,7 @@ def _package(project, clone, folder, gpkg, qgz, extent, area, basemap_zoom, feed
         del clone
     with open(os.path.join(folder, MANIFEST), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
+    _ticket(project, folder, manifest)
     _progress(feedback, 100)
     if make_zip:
         zpath = folder + ".zip"
@@ -341,6 +351,20 @@ def _package(project, clone, folder, gpkg, qgz, extent, area, basemap_zoom, feed
                     z.write(full, os.path.relpath(full, os.path.dirname(folder)))
         return zpath
     return folder
+
+
+def _ticket(project, folder, manifest):
+    """The office's own record of what was sent (merge engine), before the folder is zipped. Without it the copy
+    comes back the way an older one does."""
+    try:
+        from .. import merge3
+
+        if merge3.enabled("qfield"):
+            from ..merge3.roads import qfield_road
+
+            qfield_road.after_package(project, folder, manifest)
+    except Exception:  # noqa: BLE001 - the package itself succeeded
+        logging.getLogger("biruni.merge3").exception("no ticket for the field copy")
 
 
 def _copy_with_sidecars(path, dest_dir):
@@ -599,6 +623,37 @@ def _compare(project, returned, folder, man, temp):
     if applied:
         manifest["applied"] = applied
     return diff
+
+
+def copy_digest(project, gpkg, folder):
+    """The mark ``compare_field_copy`` gives a returned copy (``Diff.digest``), without comparing anything: the merge
+    engine writes it too, so that a switch back to the previous way knows the copy was applied. ``gpkg``: a path that
+    was already checked. Reads the copy only."""
+    with open(os.path.join(folder, MANIFEST), encoding="utf-8") as f:
+        manifest = json.load(f)
+    digest = hashlib.sha1(str(manifest.get("created")).encode("utf-8"))
+    for lid, entry in manifest["layers"].items():
+        if project.mapLayer(lid) is None and len(project.mapLayersByName(entry["name"])) != 1:
+            continue
+        table = entry["table"]
+        fl = QgsVectorLayer(QgsProviderRegistry.instance().encodeUri("ogr", {"path": gpkg, "layerName": table}),
+                            table, "ogr")
+        if not fl.isValid():
+            continue
+        names, known, seen = entry["fields"], entry["features"], set()
+        req = QgsFeatureRequest()
+        req.addOrderBy("$id")
+        for f in fl.getFeatures(req):
+            s = f.attribute(SRC_FIELD)
+            key = None if s is None else str(int(s))
+            digest.update(f"{table}:{key}:{feature_hash(f, names)};".encode("utf-8"))
+            if key in known:
+                seen.add(key)
+        for key in known:
+            if key not in seen:
+                digest.update(f"{table}:-{key};".encode("utf-8"))
+        del fl
+    return "z" + digest.hexdigest()
 
 
 def _compare_layer(d, entry, fl, target, stable, digest):

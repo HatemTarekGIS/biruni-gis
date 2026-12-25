@@ -4,19 +4,25 @@ back as an ordinary, undoable edit), the layer as it was at any moment, and the 
 import base64
 import datetime as dt
 import json
+import logging
 import os
 
-from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsSettings, QgsVectorLayer, QgsWkbTypes
+from qgis.core import QgsFeature, QgsFeedback, QgsGeometry, QgsProject, QgsSettings, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsRubberBand
 from qgis.PyQt.QtCore import QByteArray, QDateTime, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDateTimeEdit, QDockWidget, QFileDialog, QHBoxLayout,
-                                 QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-                                 QVBoxLayout, QWidget)
+                                 QFrame, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox, QProgressDialog,
+                                 QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
-from .. import background, theme, widgets
+from .. import background, merge3, theme, widgets
 from ..i18n import is_rtl, tr
+from ..merge3 import doors, ticket
+from ..merge3.ui import mapview, words
+from ..merge3.ui.cards import QuestionList, said
+from ..merge3.ui.record import OutCopies
 from ..share.columns import marked, marks, set_marks
+from ..ui_kit import fmt
 from ..version import APP_NAME
 from . import branch, live
 from .store import Diwan, DiwanError, wkb_of
@@ -28,6 +34,8 @@ ROLE = Qt.ItemDataRole.UserRole
 FORMATS = [("Shapefile (*.shp)", ".shp"), ("GeoJSON (*.geojson)", ".geojson"), ("GeoPackage (*.gpkg)", ".gpkg"),
            ("KML (*.kml)", ".kml"), ("CSV (*.csv)", ".csv"),
            ("File geodatabase (*.gdb)", ".gdb"), ("FlatGeobuf (*.fgb)", ".fgb")]
+EXCEL = ("Excel (*.xlsx)", ".xlsx")          # written and read by the merge engine only
+_log = logging.getLogger("biruni.merge3")
 
 
 def how_words(how):
@@ -39,6 +47,8 @@ def how_words(how):
         return tr("changed in another program")
     if how == "restore":
         return tr("an older version put back")
+    if how == "import:undo":
+        return tr("a return taken back")
     if how.startswith("import:"):
         return tr("brought back from {f}").format(f=how.split(":", 1)[1])
     return how
@@ -67,6 +77,20 @@ def local_time(at):
         return t.strftime("%Y-%m-%d %H:%M")
     except ValueError:
         return at
+
+
+class _Scroll(QScrollArea):
+    """Scrolls down only: the panel is never narrower than its content, as it was before it scrolled."""
+
+    def __init__(self):
+        super().__init__()
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def minimumSizeHint(self):  # noqa: N802
+        size = super().minimumSizeHint()
+        if self.widget() is not None:
+            size.setWidth(self.widget().minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width())
+        return size
 
 
 class DiwanDock(QDockWidget):
@@ -137,6 +161,16 @@ class DiwanDock(QDockWidget):
         self.conflict_list = QListWidget()
         self.conflict_list.setMaximumHeight(110)
         v.addWidget(self.conflict_list)
+        self.branch_hint = QLabel()
+        self.branch_hint.setObjectName("BranchHint")
+        self.branch_hint.setWordWrap(True)
+        v.addWidget(self.branch_hint)
+        self.branch_cards = QuestionList()         # the engine's questions, in place of the list and two buttons
+        self.branch_cards.decided.connect(self._branch_decided)
+        self.branch_cards.picked.connect(self._branch_picked)
+        v.addWidget(self.branch_cards)
+        self.branch_cards.hide()
+        self.branch_hint.hide()
         row = QHBoxLayout()
         self.take_other = QPushButton(tr("Use the branch's value"))
         self.take_other.clicked.connect(lambda: self.resolve(True))
@@ -156,7 +190,26 @@ class DiwanDock(QDockWidget):
         row.addWidget(exp)
         row.addWidget(back)
         v.addLayout(row)
-        self.setWidget(w)
+        returns = QPushButton(tr("What came back"))
+        returns.setToolTip(tr("The copies that were brought back: who, when, what is still open, and Undo."))
+        returns.clicked.connect(self.open_returns)
+        v.addWidget(returns)
+        self.out_copies = OutCopies()
+        self.out_copies.forget.connect(self.forget_copy)
+        self.out_copies.hide()
+        v.addWidget(self.out_copies)
+        self._columns_found = None      # (main file, branch file, what is on one side only) of the last sync
+        self.merge_window = self.record_window = None
+        self._conflicts = {}
+        self._shapes = None
+        scroll = _Scroll()
+        scroll.setObjectName("DiwanScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(w)
+        scroll.viewport().setAutoFillBackground(False)
+        w.setAutoFillBackground(False)
+        self.setWidget(scroll)
 
         self.band = QgsRubberBand(self.iface.mapCanvas()) if self.iface is not None else None
         if self.band is not None:
@@ -216,6 +269,7 @@ class DiwanDock(QDockWidget):
             live.watch(lyr)
         self.enable_btn.setVisible(path is not None and found is None)
         self._fill_branches(found)
+        self._fill_out(found)
         self._fill_versions()
         self._fill_deleted(found)
 
@@ -428,23 +482,68 @@ class DiwanDock(QDockWidget):
         found = live.diwan_of(lyr) if lyr is not None else None
         if found is None:
             return
+        engine = merge3.enabled("diwan")
+        formats = FORMATS + [EXCEL] if engine else FORMATS
         path, _f = QFileDialog.getSaveFileName(self, tr("Export with identities"), lyr.name(),
-                                               ";;".join(tr(f) for f, _e in FORMATS))
+                                               ";;".join(tr(f) for f, _e in formats))
         if not path:
             return
         if not os.path.splitext(path)[1]:
             path += ".shp"
-        try:
+        private = marked(lyr)
+
+        def previous():
             with Diwan(found[0]) as d:
-                private = marked(lyr)
-                n = d.export(found[1], path, leave_out=private)
-        except (DiwanError, RuntimeError) as e:
-            QMessageBox.warning(self, APP_NAME, str(e))
+                return d.export(found[1], path, leave_out=private)
+
+        def told(n, error):
+            if error is not None:
+                QMessageBox.warning(self, APP_NAME, safe_shown(error_words(error)))
+                return
+            text = tr("{n} features exported with their identities to {f}.").format(
+                n=n, f=fmt.isolate(os.path.basename(path)))
+            if private:
+                text += " " + tr("Left out, marked personal: {c}.").format(
+                    c=", ".join(fmt.isolate(c) for c in sorted(private)))
+            self.iface.messageBar().pushSuccess(APP_NAME, bar_text(text))
+            self.refresh()
+
+        if not engine:
+            try:
+                n = previous()
+            except (DiwanError, RuntimeError) as e:
+                told(0, e)
+                return
+            told(n, None)
             return
-        text = tr("{n} features exported with their identities to {f}.").format(n=n, f=os.path.basename(path))
-        if private:
-            text += " " + tr("Left out, marked personal: {c}.").format(c=", ".join(sorted(private)))
-        self.iface.messageBar().pushSuccess(APP_NAME, bar_text(text))
+        to, ok = QInputDialog.getText(self, tr("Export with identities"), tr("Who is this copy for? (optional)"))
+        if not ok:
+            return
+        who, feedback = live.who(), QgsFeedback()
+        waiting = QProgressDialog(tr("Writing the copy…"), tr("Cancel"), 0, 0, self.iface.mainWindow())
+        waiting.setWindowModality(Qt.WindowModality.ApplicationModal)
+        waiting.setMinimumDuration(400)
+        waiting.canceled.connect(feedback.cancel)
+
+        def work():
+            from ..merge3.roads import diwan_road
+
+            return diwan_road.export(found[0], found[1], path, leave_out=private, to=to.strip(), by=who,
+                                     feedback=feedback)
+
+        def done(n, error):
+            stopped = feedback.isCanceled()
+            waiting.canceled.disconnect()
+            waiting.close()
+            waiting.deleteLater()
+            if error is None or stopped or isinstance(error, (DiwanError, merge3.Refused)):
+                told(n, error)
+                return
+            _log.error("merge3: the export failed: %r", error)
+            merge3.planning_failed("diwan")
+            background.run(previous, told)
+
+        background.run(work, done)
 
     def bring_back(self):
         lyr = self.layer()
@@ -454,10 +553,55 @@ class DiwanDock(QDockWidget):
         if lyr.isEditable() and lyr.isModified():
             QMessageBox.information(self, APP_NAME, safe_shown(tr("Save or discard the edits of “{l}” first.").format(l=lyr.name())))
             return
-        path, _f = QFileDialog.getOpenFileName(self, tr("Bring back an edited copy"), "",
-                                               ";;".join(tr(f) for f, _e in FORMATS) + ";;" + tr("All files (*)"))
+        engine = merge3.enabled("diwan")
+        formats = FORMATS + [EXCEL] if engine else FORMATS
+        patterns = ";;".join(tr(f) for f, _e in formats)
+        if not engine:          # the engine opens only the kinds it can check
+            patterns += ";;" + tr("All files (*)")
+        path, _f = QFileDialog.getOpenFileName(self, tr("Bring back an edited copy"), "", patterns)
         if not path:
             return
+        if engine:
+            self._bring_engine(lyr, found, path)
+        else:
+            self._bring_here(lyr, found, path)
+
+    def _bring_engine(self, lyr, found, path):
+        """The merge window: what will be applied, what needs a decision, then one button."""
+        layer_id, name = lyr.id(), lyr.name()
+
+        def unsaved():
+            for other in QgsProject.instance().mapLayers().values():
+                if live.source_of(other)[0] == found[0] and other.isEditable() and other.isModified():
+                    return tr("Save or discard the edits of “{l}” first.").format(l=other.name())
+            return ""
+
+        def old():
+            layer = QgsProject.instance().mapLayer(layer_id)
+            if layer is not None:
+                self._bring_here(layer, found, path)
+
+        def applied(_result):
+            self._reload(found[0])
+
+        try:
+            self.merge_window = doors.diwan_return(self.plugin, found[0], found[1], path, layer_id, name, live.who(),
+                                                   old, applied, unsaved)
+        except Exception:  # noqa: BLE001 - a slot: the previous way still works
+            _log.exception("merge3: the merge window could not be opened")
+            merge3.planning_failed("diwan")
+            old()
+
+    def _reload(self, *paths):
+        for layer in list(QgsProject.instance().mapLayers().values()):
+            if live.source_of(layer)[0] in paths:
+                layer.reload()
+                layer.updateFields()
+                layer.triggerRepaint()
+        self.refresh()
+
+    def _bring_here(self, lyr, found, path):
+        """The previous way: one question with counts."""
         name = live.who()
 
         def work():
@@ -495,11 +639,41 @@ class DiwanDock(QDockWidget):
                       "history.").format(c=counts["change"], a=counts["add"], d=counts["delete"], s=counts["same"])
             if counts.get("backup"):
                 text += " " + tr("The file as it was is kept beside it: {f}.").format(
-                    f=os.path.basename(counts["backup"]))
+                    f=fmt.isolate(os.path.basename(counts["backup"])))
             self.iface.messageBar().pushSuccess(APP_NAME, bar_text(text))
             self.refresh()
 
         background.run(work, planned)
+
+    # -- what went out and what came back --
+    def open_returns(self):
+        try:
+            self.record_window = doors.open_returns(self.plugin)
+        except Exception:  # noqa: BLE001 - a slot
+            _log.exception("merge3: the record could not be opened")
+            QMessageBox.warning(self, APP_NAME, tr("The record could not be read."))
+
+    def _fill_out(self, found):
+        try:
+            self.out_copies.set_copies(ticket.list_out(found[0]) if found is not None else [])
+        except Exception:  # noqa: BLE001 - a damaged ticket folder never breaks the panel
+            _log.warning("merge3: the copies that are out could not be listed", exc_info=True)
+            self.out_copies.set_copies([])
+
+    def forget_copy(self, ident):
+        lyr = self.layer()
+        found = live.diwan_of(lyr) if lyr is not None else None
+        if found is None:
+            return
+        answer = QMessageBox.question(self, APP_NAME, tr(
+            "Forget this copy? If it comes back afterwards, it is not known which side changed each value, so every "
+            "difference is asked about."))
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if not ticket.forget(found[0], ident):
+            QMessageBox.information(self, APP_NAME, tr("This copy is open in the window beside the map. Close that "
+                                                       "window first."))
+        self._fill_out(found)
 
     def return_question(self, plan):
         """(the question shown before anything is written, its tick box for deletions or None)."""
@@ -538,12 +712,13 @@ class DiwanDock(QDockWidget):
     # -- branches --
     def _fill_branches(self, found):
         self.conflict_list.clear()
+        engine = merge3.enabled("branch")
         on = found is not None
         for w in (self.branch_btn, self.sync_btn):
             w.setEnabled(on)
         if not on:
             self.branch_state.setText("")
-            for w in (self.conflict_list, self.take_other, self.keep_mine):
+            for w in (self.conflict_list, self.take_other, self.keep_mine, self.branch_cards, self.branch_hint):
                 w.setVisible(False)
             return
         with Diwan(found[0]) as d:
@@ -570,7 +745,109 @@ class DiwanDock(QDockWidget):
             it.setData(ROLE, c)
             self.conflict_list.addItem(it)
         for w in (self.conflict_list, self.take_other, self.keep_mine):
-            w.setVisible(bool(conf))
+            w.setVisible(bool(conf) and not engine)
+        self._fill_cards(found, conf if engine else [], engine)
+
+    def _fill_cards(self, found, conflicts, engine):
+        """The open conflicts of a sync, and the columns and layers only one of the two files has."""
+        self._conflicts = {str(c["id"]): c for c in conflicts}
+        lines, columns = [], []
+        if self._columns_found and found[0] in self._columns_found[:2]:
+            columns = self._columns_found[2]
+        groups = []
+        if conflicts:
+            with Diwan(found[0]) as d:
+                fids = {c["id"]: d.fid_of(c["table"], c["uid"]) for c in conflicts}
+            rows = [self._conflict_card(c, fids[c["id"]]) for c in conflicts]
+            groups.append(("conflicts", tr("Changed on both sides"), len(rows), _page(rows)))
+            if any(c["what"] == "geometry" for c in conflicts):
+                lines.append(tr("On the map: the solid line is this file, the dashed line is the branch."))
+        if columns and engine:
+            rows = [self._column_card(i, c) for i, c in enumerate(columns)]
+            groups.append(("columns", tr("Only on one side"), len(rows), _page(rows)))
+        self.branch_cards.set_said(groups)
+        self.branch_cards.setVisible(bool(groups))
+        self.branch_hint.setText("\n".join(lines))
+        self.branch_hint.setVisible(bool(lines))
+
+    def _conflict_card(self, c, fid):
+        feature = words.name(f"#{fid}" if fid is not None else c["uid"][:8])
+        branch_name = words.name(c["branch"])
+        choices = [("theirs", tr("Use the branch's value")), ("ours", tr("Keep this file's value"))]
+        if c["what"] == "deleted":
+            title = tr("{feature}: deleted on one side and changed on the other (branch “{b}”). The change was "
+                       "kept.").format(feature=feature, b=branch_name)
+            return said(str(c["id"]), title, (), [("theirs", tr("Delete it here")), ("ours", tr("Keep it here"))])
+        if c["what"] == "geometry":
+            title = tr("{feature}: the shape was changed here and in the branch “{b}”.").format(
+                feature=feature, b=branch_name)
+            return said(str(c["id"]), title, (tr("This file's shape is there now."),), choices)
+        title = tr("{feature}: {field} was changed here and in the branch “{b}”.").format(
+            feature=feature, field=words.column(c["field"]), b=branch_name)
+        return said(str(c["id"]), title, (
+            tr("{field}: {value}").format(field=tr("This file"), value=words.value(json.loads(c["kept"] or "null"))),
+            tr("{field}: {value}").format(field=tr("The branch"), value=words.value(json.loads(c["other"] or "null")))),
+            choices)
+
+    def _column_card(self, i, c):
+        side = tr("Only the branch has it.") if c["in"] == "branch" else tr("Only the main file has it.")
+        if not c["name"]:
+            title = tr("The layer {layer} is not synced: it is in one file only.").format(layer=words.name(c["table"]))
+            return said(f"col:{i}", title, (side,))
+        title = tr("The column {field} of {layer} is in one file only (features with a value: {n}).").format(
+            field=words.column(c["name"]), layer=words.name(c["table"]), n=words.count(c["values"]))
+        return said(f"col:{i}", title, (side, tr("If it is left, the column is not added.")),
+                    [("theirs", tr("Add the column")), ("ours", tr("Leave it out"))])
+
+    def _branch_picked(self, row):
+        """Draw the two shapes of a shape conflict."""
+        try:
+            c = self._conflicts.get(row.qid)
+            found = live.diwan_of(self.layer()) if self.layer() is not None else None
+            if c is None or c["what"] != "geometry" or found is None or self.iface is None:
+                return
+            if self._shapes is None:
+                self._shapes = mapview.Shapes(self.iface.mapCanvas(), self)
+            layer_id = next((lyr.id() for lyr in QgsProject.instance().mapLayers().values()
+                             if live.source_of(lyr) == (found[0], c["table"])), "")
+            ours, theirs = (bytes.fromhex(json.loads(c[k]) or "") if c[k] else None for k in ("kept", "other"))
+            self._shapes.show(None, ours, theirs, layer_id)
+        except Exception:  # noqa: BLE001 - a slot
+            _log.warning("merge3: the shapes could not be shown", exc_info=True)
+
+    def _branch_decided(self, qids, choice, _like, _min_move):
+        try:
+            if self._shapes is not None:
+                self._shapes.clear()
+            for qid in qids:
+                if qid.startswith("col:"):
+                    self._take_column(int(qid[4:]), choice == "theirs")
+                    return
+                self._resolve_one(int(qid), choice == "theirs")
+            self.refresh()
+        except Exception as e:  # noqa: BLE001 - a slot
+            _log.exception("merge3: a decision about a branch failed")
+            QMessageBox.warning(self, APP_NAME, safe_shown(error_words(e)))
+
+    def _take_column(self, i, add):
+        main, br, columns = self._columns_found
+        c = columns[i]
+        rest = columns[:i] + columns[i + 1:]
+
+        def done(_written, error):
+            if error is not None:
+                QMessageBox.warning(self, APP_NAME, safe_shown(error_words(error)))
+                return
+            self._columns_found = (main, br, rest)
+            self._reload(main, br)
+
+        if not add:
+            done(0, None)
+            return
+        from ..merge3.roads import branch_road
+
+        into, who = ("main" if c["in"] == "branch" else "branch"), live.who()
+        background.run(lambda: branch_road.bring_column(main, br, c["table"], c["name"], into, who), done)
 
     def make_branch(self):
         lyr = self.layer()
@@ -621,6 +898,7 @@ class DiwanDock(QDockWidget):
             if error is not None:
                 QMessageBox.warning(self, APP_NAME, str(error))
                 return
+            self._columns_found = (main, br, list(r.get("columns") or []))
             for layer in QgsProject.instance().mapLayers().values():
                 if live.source_of(layer)[0] in (main, br):
                     layer.reload()
@@ -637,20 +915,27 @@ class DiwanDock(QDockWidget):
 
     def resolve(self, use_other):
         item = self.conflict_list.currentItem()
-        found = live.diwan_of(self.layer())
-        if item is None or found is None:
+        if item is None or live.diwan_of(self.layer()) is None:
             return
         try:
-            branch.resolve(found[0], item.data(ROLE)["id"], use_other, who=live.who())
+            self._resolve_one(item.data(ROLE)["id"], use_other)
         except DiwanError as e:
             QMessageBox.warning(self, APP_NAME, str(e))
             return
+        self.refresh()
+
+    def _resolve_one(self, ident, use_other):
+        found = live.diwan_of(self.layer())
+        if found is None:
+            return
+        branch.resolve(found[0], ident, use_other, who=live.who())
         lyr = self.layer()
         lyr.reload()
         lyr.triggerRepaint()
-        self.refresh()
 
     def shutdown(self):
+        if self._shapes is not None:
+            self._shapes.teardown()
         if self.band is not None:
             self.band.reset()
         if self.iface is not None:
@@ -658,6 +943,10 @@ class DiwanDock(QDockWidget):
                 self.iface.currentLayerChanged.disconnect(self.refresh)
             except TypeError:
                 pass
+
+
+def _page(rows):
+    return lambda offset, limit: rows[offset:offset + limit]
 
 
 def open_dock(plugin):

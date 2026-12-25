@@ -19,6 +19,22 @@ def _set_always_engine(on):
     set_enabled(not on)
 
 
+def _previous_return():
+    """True when any road of work that comes back was switched to its previous way."""
+    from qgis.core import QgsSettings
+
+    from .. import merge3
+
+    return any(str(QgsSettings().value("biruni/merge/" + road, merge3.NEW)) == merge3.OLD for road in merge3.ROADS)
+
+
+def _set_previous_return(on):
+    from .. import merge3
+
+    for road in merge3.ROADS:
+        merge3.set_enabled(road, not on)
+
+
 def _custom_crs(_plugin, parent):
     from . import engine_options
 
@@ -31,6 +47,7 @@ def _python(plug, parent):
 
 _WAY = tr("The engine's windows")
 _TOOLS = tr("Tools of the program")
+_RETURNS = tr("Work that comes back")
 
 _OPTIONS = (
     (tr("General"), "mOptionsPageGeneral"), (tr("System and environment"), "mOptionsPageSystem"),
@@ -66,6 +83,11 @@ PAGES = (model.Page(PAGE, tr("Advanced"), "adjustments", rows=(
               tr("Always open the engine's windows"),
               tr("Options and Properties then open the engine's own windows."), words=tr("QGIS; classic; options"),
               store=store.own(_always_engine, _set_always_engine, False, key=ENGINE_KEY)),
+    model.Row("advanced.return_previous", PAGE, _RETURNS, model.PC, model.BOOL,
+              tr("Bringing work back: the previous way"),
+              tr("Edited copies, field returns, branches and team rooms are compared as before version 0.11."),
+              words=tr("merge; conflicts; bring back; QField"),
+              store=store.own(_previous_return, _set_previous_return, False, key="biruni/merge/diwan")),
     common.door("advanced.shortcuts", PAGE, _TOOLS, tr("Keyboard shortcuts"), tr("Choose the keys of each command."),
                 common.engine_action("mActionConfigureShortcuts"), words=tr("hotkey; keys")),
     common.door("advanced.plugins", PAGE, _TOOLS, tr("Plugins"), tr("Add or turn off extensions."),

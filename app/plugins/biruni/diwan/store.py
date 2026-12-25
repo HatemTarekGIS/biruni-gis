@@ -606,10 +606,11 @@ class Diwan:
         return fid
 
     # -- converting --
-    def export(self, table, out_path, driver=None, leave_out=()):
+    def export(self, table, out_path, driver=None, leave_out=(), feedback=None):
         """Write ``table`` to any vector format GDAL writes (by ``driver`` or the file extension), each feature
         with its uid in a ``diwan_uid`` field, plus the sidecar out_path + '.diwan.json'. ``leave_out``: columns that
-        are not written (bringing the copy back leaves them as they are). -> features written."""
+        are not written (bringing the copy back leaves them as they are). -> features written.
+        ``feedback``: cancelling it raises and leaves no half file (an older file of that name stays)."""
         from osgeo import gdal, ogr
 
         gdal.UseExceptions()
@@ -628,14 +629,14 @@ class Diwan:
 
         refuse_same([out_path], [self.path])
         with safe_output(out_path) as out:      # a failed export leaves the old file, and no half file
-            fields, uids = self._write_copy(table, slyr, driver, out.tmp, leave_out)
+            fields, uids = self._write_copy(table, slyr, driver, out.tmp, leave_out, feedback)
         with open(out_path + SIDE, "w", encoding="utf-8") as fh:
             json.dump({"diwan": VERSION, "file_id": self.meta("file_id"), "table": table, "exported_at": now(),
                        "driver": driver, "uids": uids, "state": self.token(table), "fields": fields},
                       fh, ensure_ascii=False)
         return len(uids)
 
-    def _write_copy(self, table, slyr, driver, path, leave_out):
+    def _write_copy(self, table, slyr, driver, path, leave_out, feedback=None):
         """-> ({name in the copy: column of the table}, the identities written)."""
         from osgeo import ogr
 
@@ -671,7 +672,33 @@ class Diwan:
         # by position: a format may shorten or rename a column, and two shortened Arabic names look nothing alike
         names = {ddefn.GetFieldDefn(j).GetName(): n for j, (_i, n) in enumerate(kept)} \
             if driver == "ESRI Shapefile" else {}
-        for f in slyr:
+        # a database writes each feature in a transaction of its own unless one is open: 100,000 took minutes
+        one = driver in ("GPKG", "SQLite")
+        if one:
+            dst.StartTransaction()   # of the dataset: a layer of these two formats has no transaction of its own
+        try:
+            self._write_rows(slyr, dlyr, ddefn, driver, kept, uid_idx, ids, uids, feedback)
+            if one:
+                dst.CommitTransaction()
+        except BaseException:
+            if one:
+                dst.RollbackTransaction()
+            # the file is thrown away: closing it after a rollback complains of the table that is gone
+            from osgeo import gdal
+
+            with gdal.ExceptionMgr(useExceptions=False), gdal.quiet_errors():
+                dlyr = dst = None
+            raise
+        dlyr = dst = None   # noqa: F841 - written and closed
+        return names, uids
+
+    @staticmethod
+    def _write_rows(slyr, dlyr, ddefn, driver, kept, uid_idx, ids, uids, feedback):
+        from osgeo import ogr
+
+        for n, f in enumerate(slyr):
+            if feedback is not None and not n % 1000 and feedback.isCanceled():
+                raise DiwanError("Cancelled. Nothing was changed.")
             out = ogr.Feature(ddefn)
             g = f.GetGeometryRef()
             if g is not None:
@@ -685,8 +712,6 @@ class Diwan:
                 out.SetField(uid_idx, uid)
                 uids.append(uid)
             dlyr.CreateFeature(out)
-        dlyr = dst = None   # noqa: F841 - written and closed
-        return names, uids
 
     def token(self, table):
         """A fingerprint of the rows of ``table`` as they are now."""

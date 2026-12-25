@@ -505,6 +505,11 @@ class BiruniPlugin(QObject):
 
             return mod.install(self)
 
+        def merge_engine():  # work that comes back from somebody else: one comparison for every road
+            from . import merge3
+
+            return merge3.install(self)
+
         def settings_window():  # Biruni's own Settings, for the program and the project
             from . import settings_ui
 
@@ -528,7 +533,8 @@ class BiruniPlugin(QObject):
                  ("astrolabe", astrolabe), ("shapefile arcs", shapefile_arcs),
                  ("field photos drive", field_photos_drive), ("coordinate record", coordinate_record),
                  ("coordinate doors", coordinate_doors), ("tool window", tool_window),
-                                ("settings window", settings_window))
+                                ("settings window", settings_window),
+                 ("merge engine", merge_engine))
         self._extra_unloads = [u for u in (self._optional(name, fn) for name, fn in parts
                                            if name.replace(" ", "_") not in skip) if u]
         for undo in (getattr(self, "_undo_texts", None), getattr(self, "_undo_guard", None)):
@@ -776,6 +782,7 @@ class BiruniPlugin(QObject):
         g.large("cad_more")
         g = r.group(data, "Project Data")
         g.large("diwan")
+        g.smalls("returns_record")
         g.smalls("store_temporary", "consolidate", "package")
         g.smalls("package_health")
 
