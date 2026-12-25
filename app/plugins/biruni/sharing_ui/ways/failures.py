@@ -3,11 +3,13 @@
 choose.after_failure knows: the BLOCKING reasons of choose.py (nothing else is offered), "p2pfail" for live_view;
 every other reason gives the next way of the purpose. The reasons in PENDING are not failures of the way: something is
 open or on its way, so the caller shows the sentence and offers no other way (do not call after_failure for them)."""
+import re
+
 from ...i18n import tr
 
 PENDING = ("opened", "waiting", "join_later", "preparing", "drawing", "need_room", "in_room", "paused")
 
-# (the owner's English sentence, reason). A "{" in a sentence: only what stands before it is compared.
+# (the owner's whole English sentence, reason). A "{...}" in a sentence stands for any text.
 # Old and reworded sentences are both here (reword.TABLE).
 SIGNALS = (
     ("No relay can be reached. Check this computer's internet connection.", "no_relay"),
@@ -22,7 +24,8 @@ SIGNALS = (
     ("A viewer's network did not allow a direct link. They can try another network or Wi-Fi.", "p2pfail"),
     ("A viewer's network did not allow a direct link. Send a map link instead; it opens on every network.", "p2pfail"),
     ("The map is larger than {n} MB. Choose fewer layers or columns.", "too_large"),
-    ("The dashboard is too large for one file. Remove a widget or filter the data, ", "too_large"),
+    ("The dashboard is too large for one file. Remove a widget or filter the data, then publish again. "
+     "Nothing was published.", "too_large"),
     ("This map was published {n} times today. Publish it again tomorrow.", "daily_limit"),
     ("This dashboard was published {n} times today. Publish it again tomorrow.", "daily_limit"),
     ("This map was published a moment ago. Wait a minute, then publish again.", "too_soon"),
@@ -99,8 +102,8 @@ def _text_reason(text):
         return "unknown"
     for english, reason in SIGNALS:
         for known in (tr(english), english):
-            head = known.split("{", 1)[0]
-            if head and (text == known or (("{" in known or known.endswith(" ")) and text.startswith(head))):
+            pattern = ".+?".join(re.escape(part) for part in re.split(r"\{[a-z_]*\}", known))
+            if re.fullmatch(pattern, text, re.DOTALL):
                 return reason
     return "unknown"
 
