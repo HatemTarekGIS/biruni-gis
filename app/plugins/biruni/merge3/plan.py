@@ -45,6 +45,7 @@ class Info:
     tie: str = ""                 # features that are taken together or not at all (a division, a join)
     note: str = ""
     moved: float = 0.0            # Lifted.moved
+    hint: str = ""                # part of the "like this" group (old copies: "changed here since" or not)
 
 
 class Source:
@@ -274,6 +275,8 @@ def _build(source, scan, store, feedback):
                 continue
             for q in merged.questions:
                 q.tie = info.tie
+                if info.hint:
+                    q.like = f"{q.like}|{info.hint}"
             data = [spool.merged_out(merged), base, ours, theirs, extra,
                     [info.label, info.fid, info.who, info.when, info.note]]
             n = add_item(key, cls, info.tie, data)
