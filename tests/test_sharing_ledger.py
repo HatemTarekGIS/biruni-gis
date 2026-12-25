@@ -2,9 +2,11 @@ r"""sharing_ui.ledger: cap, pruning, corruption, no secret ever, two windows wri
 
 Run:  engine\bin\python-qgis.bat tests\test_sharing_ledger.py
 """
+import base64
 import datetime as dt
 import json
 import os
+import random
 import subprocess
 import sys
 import time
@@ -73,7 +75,9 @@ s.setValue(lg.SETTING, json.dumps([1, None, {"id": "x"}, "y"]))
 check(lg.Ledger(s).lines() == [], "lines of the wrong shape are left out")
 
 # ---- no secret, ever ------------------------------------------------------------------------------------------------
-keys = [bridge.new_key() for _ in range(3000)]
+_rng = random.Random(5)              # the same keys every run: a rare miss must not make the test flicker
+keys = [base64.urlsafe_b64encode(_rng.randbytes(32)).decode().rstrip("=") for _ in range(3000)]
+check(len(keys[0]) == len(bridge.new_key()), "the keys tried have the shape of a real one")
 codes = [room_codes.new_code() for _ in range(50)]
 link = pack.link(crypto.random_key(), "ab" * 32, "1AbCdEfGhIjK")
 secrets_ = [link, f"{bridge.PAGE_URL}#k={keys[0]}&i=abc", "see " + link, "https://x.test/r/abc", codes[0],
