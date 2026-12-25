@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from settings_a_lib import run_app  # noqa: E402
 
 BODY = r"""
-import ctypes
+import ctypes, time
 from ctypes import wintypes
 
 
@@ -61,11 +61,16 @@ def body(p, iface, mw, settings_ui, registry):
 
     def strip_of(w):
         # with or without the focus, which an engine window on the hidden desktop now and then never gets
+        # the timer of the test may be overdue when the window opens, and then runs before the program's turn
+        began = time.monotonic()
+        while w.findChild(QWidget, "BiruniSettingsStrip") is None and time.monotonic() - began < 2:
+            QTest.qWait(10)
+        waited = round((time.monotonic() - began) * 1000)
         s = w.findChild(QWidget, "BiruniSettingsStrip")
         stack = w.findChild(QWidget, "mOptionsStackedWidget")
         out = {"class": w.metaObject().className(),
                "page": stack.currentWidget().objectName() if stack is not None else "",
-               "strip": s is not None and s.isVisible(), "exists": s is not None,
+               "waited_ms": waited, "strip": s is not None and s.isVisible(), "exists": s is not None,
                "focus": [type(QApplication.focusWidget()).__name__, QApplication.focusWindow() is not None],
                "hook": [w.layout() is not None, w.layout() is not None and w.layout().menuBar() is not None]}
         if s is not None:
