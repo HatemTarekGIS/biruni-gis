@@ -116,6 +116,12 @@ class _CardPage:
         return [self.dock._card(c) for c in self.conflicts[offset:offset + limit]]
 
 
+def ask_no(parent, title, text):
+    """A question whose answer cannot be taken back: the Enter key means No. -> True for Yes."""
+    b = QMessageBox.StandardButton
+    return QMessageBox.question(parent, title, text, b.Yes | b.No, b.No) == b.Yes
+
+
 class Spark(QWidget):
     """Changes per minute over the last half hour."""
 
@@ -1420,7 +1426,7 @@ class TeamDock(QDockWidget):
         host = self.node.role == "host"
         q = tr("Close the room? Members keep their copies and can no longer share edits until you open it again.") \
             if host else tr("Leave the room? Your copy stays on this computer.")
-        if QMessageBox.question(self, tr("Team room"), q) != QMessageBox.StandardButton.Yes:
+        if not ask_no(self, tr("Team room"), q):
             return
         node = self.node
         self.attach(None)
@@ -1490,12 +1496,12 @@ class TeamDock(QDockWidget):
     def _make_me_host(self):
         if self.node is None or not self.node.can_make_host():
             return
-        r = QMessageBox.question(
+        sure = ask_no(
             self,
             tr("Make This Computer the Host"),
             tr("Use this only when the host's computer is gone. Changes only that computer had are lost."),
         )
-        if r != QMessageBox.StandardButton.Yes:
+        if not sure:
             return
         res = self.node.make_me_host()
         if res == "ok":
@@ -1830,11 +1836,11 @@ class TeamDock(QDockWidget):
         if not count:
             self._bar(tr("{name} changed nothing in that time.").format(name=m.get("name", "")), 0)
             return
-        r = QMessageBox.question(self, tr("Take back this member's work"), safe_shown(tr(
+        sure = ask_no(self, tr("Take back this member's work"), safe_shown(tr(
             "Put the {n} features {name} changed back as they were before? What others changed in them afterwards "
             "is kept. Everyone gets the result; each feature can still be brought back from its history.").format(
             n=count, name=m.get("name", ""))))
-        if r != QMessageBox.StandardButton.Yes:
+        if not sure:
             return
         done, left = n.revert_member(m["id"], since)
         text = tr("{d} features taken back.").format(d=done)
@@ -2080,10 +2086,9 @@ class TeamDock(QDockWidget):
 
     def _load_owner_key(self):
         title = tr("Load the Owner Key")
-        if QMessageBox.question(self, title, tr(
+        if not ask_no(self, title, tr(
                 "Load it only on the computer that takes the old one's place. This computer then acts as the old one "
-                "in every room, and rooms it joined as itself must be joined again. Go on?")) \
-                != QMessageBox.StandardButton.Yes:
+                "in every room, and rooms it joined as itself must be joined again. Go on?")):
             return
         path, _ = QFileDialog.getOpenFileName(self, title, "", "*.bks")
         if not path:
@@ -2107,11 +2112,11 @@ class TeamDock(QDockWidget):
         """A new code for the room: after removing a member (who still knows the old one) or if the code leaked."""
         if not (self.node and self.node.hub):
             return
-        r = QMessageBox.question(self, tr("Change the room code"), tr(
+        sure = ask_no(self, tr("Change the room code"), tr(
             "Make a new code for this room? The members in the room now get it sealed for them and switch by "
             "themselves in a few seconds. Removed members, and anyone else who knows the old code, can no longer "
             "find, read or join the room. Members who are not connected now will need the new code from you."))
-        if r != QMessageBox.StandardButton.Yes:
+        if not sure:
             return
         new = self.node.change_code()
         if new:
