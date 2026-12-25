@@ -13490,5 +13490,6 @@
  "Writing the copy…": "در حال نوشتن نسخه…",
  "Excel (*.xlsx)": "Excel (*.xlsx)",
  "This copy is open in the window beside the map. Close that window first.": "این نسخه در پنجرهٔ کنار نقشه باز است. ابتدا آن پنجره را ببندید.",
- "a return taken back": "بازگرداندنی که واگرد شد"
+ "a return taken back": "بازگرداندنی که واگرد شد",
+ "Left out, this format holds no files or pictures: {c}.": "کنار گذاشته شد، این قالب فایل یا تصویر نگه نمی‌دارد: {c}."
 }

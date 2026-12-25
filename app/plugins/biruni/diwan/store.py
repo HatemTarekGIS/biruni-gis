@@ -285,6 +285,11 @@ class Plan:
 
 
 # ---- the file ---------------------------------------------------------------------------------------------
+DRIVERS = {".shp": "ESRI Shapefile", ".geojson": "GeoJSON", ".json": "GeoJSON", ".gpkg": "GPKG",
+           ".kml": "KML", ".csv": "CSV", ".gml": "GML", ".fgb": "FlatGeobuf",
+           ".gdb": "OpenFileGDB", ".tab": "MapInfo File", ".sqlite": "SQLite"}
+
+
 class Diwan:
     """A GeoPackage opened as a Diwan (``enable`` turns an ordinary GeoPackage into one)."""
 
@@ -606,6 +611,16 @@ class Diwan:
         return fid
 
     # -- converting --
+    @staticmethod
+    def no_room(layer, out_path):
+        """The columns of files and pictures (Binary) of a vector layer that the format of ``out_path`` refuses: these
+        two formats fail on them, the text formats write them as text."""
+        from qgis.PyQt.QtCore import QMetaType
+
+        if os.path.splitext(out_path)[1].lower() not in (".shp", ".tab"):
+            return []
+        return [f.name() for f in layer.fields() if f.type() == QMetaType.Type.QByteArray]
+
     def export(self, table, out_path, driver=None, leave_out=(), feedback=None):
         """Write ``table`` to any vector format GDAL writes (by ``driver`` or the file extension), each feature
         with its uid in a ``diwan_uid`` field, plus the sidecar out_path + '.diwan.json'. ``leave_out``: columns that
@@ -620,9 +635,7 @@ class Diwan:
             raise DiwanError(f"No layer {table}.")
         if driver is None:
             ext = os.path.splitext(out_path)[1].lower()
-            driver = {".shp": "ESRI Shapefile", ".geojson": "GeoJSON", ".json": "GeoJSON", ".gpkg": "GPKG",
-                      ".kml": "KML", ".csv": "CSV", ".gml": "GML", ".fgb": "FlatGeobuf",
-                      ".gdb": "OpenFileGDB", ".tab": "MapInfo File", ".sqlite": "SQLite"}.get(ext)
+            driver = DRIVERS.get(ext)
             if driver is None:
                 raise DiwanError(f"Unknown format for {out_path}.")
         from ..safe_write import refuse_same, safe_output

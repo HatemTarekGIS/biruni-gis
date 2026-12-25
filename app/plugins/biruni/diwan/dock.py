@@ -493,10 +493,12 @@ class DiwanDock(QDockWidget):
         if not os.path.splitext(path)[1]:
             path += ".shp"
         private = marked(lyr)
+        files = [c for c in Diwan.no_room(lyr, path) if c not in private]
+        leave = set(private) | set(files)
 
         def previous():
             with Diwan(found[0]) as d:
-                return d.export(found[1], path, leave_out=private)
+                return d.export(found[1], path, leave_out=leave)
 
         def told(n, error):
             if error is not None:
@@ -507,6 +509,9 @@ class DiwanDock(QDockWidget):
             if private:
                 text += " " + tr("Left out, marked personal: {c}.").format(
                     c=", ".join(fmt.isolate(c) for c in sorted(private)))
+            if files:
+                text += " " + tr("Left out, this format holds no files or pictures: {c}.").format(
+                    c=", ".join(iso(c) for c in sorted(files)))
             self.iface.messageBar().pushSuccess(APP_NAME, bar_text(text))
             self.refresh()
 
@@ -530,7 +535,7 @@ class DiwanDock(QDockWidget):
         def work():
             from ..merge3.roads import diwan_road
 
-            return diwan_road.export(found[0], found[1], path, leave_out=private, to=to.strip(), by=who,
+            return diwan_road.export(found[0], found[1], path, leave_out=leave, to=to.strip(), by=who,
                                      feedback=feedback)
 
         def done(n, error):

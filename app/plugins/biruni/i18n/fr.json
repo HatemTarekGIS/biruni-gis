@@ -13490,5 +13490,6 @@
  "Writing the copy…": "Écriture de la copie…",
  "Excel (*.xlsx)": "Excel (*.xlsx)",
  "This copy is open in the window beside the map. Close that window first.": "Cette copie est ouverte dans la fenêtre à côté de la carte. Fermez d’abord cette fenêtre.",
- "a return taken back": "un retour annulé"
+ "a return taken back": "un retour annulé",
+ "Left out, this format holds no files or pictures: {c}.": "Laissées de côté, ce format ne contient ni fichiers ni images : {c}."
 }

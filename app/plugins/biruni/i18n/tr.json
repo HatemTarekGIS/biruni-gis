@@ -13490,5 +13490,6 @@
  "Writing the copy…": "Kopya yazılıyor…",
  "Excel (*.xlsx)": "Excel (*.xlsx)",
  "This copy is open in the window beside the map. Close that window first.": "Bu kopya haritanın yanındaki pencerede açık. Önce o pencereyi kapatın.",
- "a return taken back": "geri alınan bir dönüş"
+ "a return taken back": "geri alınan bir dönüş",
+ "Left out, this format holds no files or pictures: {c}.": "Dışarıda bırakıldı, bu biçim dosya veya resim tutmaz: {c}."
 }

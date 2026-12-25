@@ -13757,5 +13757,6 @@
  "Writing the copy…": "جارٍ كتابة النسخة…",
  "Excel (*.xlsx)": "Excel (*.xlsx)",
  "This copy is open in the window beside the map. Close that window first.": "هذه النسخة مفتوحة في النافذة بجانب الخريطة. أغلق تلك النافذة أولاً.",
- "a return taken back": "التراجع عن عمل عائد"
+ "a return taken back": "التراجع عن عمل عائد",
+ "Left out, this format holds no files or pictures: {c}.": "استُبعدت لأن هذه الصيغة لا تحمل ملفات ولا صورًا: {c}."
 }
