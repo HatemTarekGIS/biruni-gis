@@ -35,15 +35,17 @@ def mark(*what):
 
 
 def while_modal(open_it, inspect=None, delay=1200, wanted=None):
-    """``open_it`` may block in a modal window; ``inspect(window)`` runs inside it, then every modal window and every
-    new top window is closed. -> (what inspect gave, or [class, name, title] of the window that opened)"""
+    # ``open_it`` may block in a modal window; ``inspect(window)`` runs inside it, then every modal window it made
+    # is closed. -> what inspect gave, or [class, name, title] of the window that opened
     seen = {"tries": 0}
     mark("modal", wanted)
-    before = {id(w) for w in QApplication.topLevelWidgets() if w.isVisible()}
+    before = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
 
     def look():
+        if seen.get("over"):                       # a chain left behind would close the next window of the test
+            return
         w = QApplication.activeModalWidget()
-        if w is None or (wanted and wanted not in (w.metaObject().className(), w.objectName())) or id(w) in before:
+        if w is None or (wanted and wanted not in (w.metaObject().className(), w.objectName())) or w in before:
             seen["tries"] += 1
             if seen["tries"] < 25:
                 QTimer.singleShot(200, look)
@@ -54,12 +56,13 @@ def while_modal(open_it, inspect=None, delay=1200, wanted=None):
             seen["got"] = {"error": traceback.format_exc()}
         for _ in range(4):
             m = QApplication.activeModalWidget()
-            if m is not None and id(m) not in before:
+            if m is not None and m not in before:
                 m.reject()
 
     QTimer.singleShot(delay, look)
     open_it()
     QTest.qWait(150)
+    seen["over"] = True
     return seen.get("got")
 
 

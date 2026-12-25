@@ -4,7 +4,7 @@ It is made from ``registry`` alone: no page is named here. Opening it and lookin
 written when the user makes it, with one «Undo» for the last one."""
 from qgis.core import QgsCoordinateReferenceSystem, QgsProject
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtGui import QKeySequence, QShortcut
+from qgis.PyQt.QtGui import QIcon, QKeySequence, QShortcut
 from qgis.PyQt.QtWidgets import (QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QScrollArea,
                                  QVBoxLayout, QWidget)
 
@@ -27,6 +27,15 @@ def _plain(text, name, wrap=True):
     lab.setTextFormat(Qt.TextFormat.PlainText)
     lab.setText(text)
     return lab
+
+
+def _nav_icon(name, ink):
+    """The same drawing when its row is chosen: Qt would otherwise tint it away on the light highlight."""
+    drawing = icons.icon(name, ink).pixmap(QSize(36, 36))
+    out = QIcon()
+    out.addPixmap(drawing, QIcon.Mode.Normal)
+    out.addPixmap(drawing, QIcon.Mode.Selected)
+    return out
 
 
 class Window(KitDialog):
@@ -666,7 +675,7 @@ class Window(KitDialog):
             self.setStyleSheet(qss)
         for i in range(self.nav.count()):
             item = self.nav.item(i)
-            item.setIcon(icons.icon(item.data(Qt.ItemDataRole.UserRole + 1), t["icon"]))
+            item.setIcon(_nav_icon(item.data(Qt.ItemDataRole.UserRole + 1), t["icon"]))
         for mark in self.findChildren(Mark):
             mark.recolor(t)
 

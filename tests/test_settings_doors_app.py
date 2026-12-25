@@ -33,33 +33,6 @@ def z_order(*windows):
     return out
 
 
-def while_modal(open_it, inspect, delay=1300, wanted=None):
-    "``open_it`` blocks in a modal window; ``inspect(window)`` runs inside it, then it is rejected."
-    seen = {}
-    mark("modal", wanted)
-
-    def look():
-        w = QApplication.activeModalWidget()
-        if w is None or (wanted and w.metaObject().className() != wanted and w.objectName() != wanted):
-            seen["tries"] = seen.get("tries", 0) + 1
-            if seen["tries"] < 25:
-                QTimer.singleShot(200, look)
-            return
-        try:
-            seen["got"] = inspect(w)
-        except Exception:
-            seen["got"] = {"error": traceback.format_exc()}
-        for _ in range(4):
-            m = QApplication.activeModalWidget()
-            if m is not None:
-                m.reject()
-
-    QTimer.singleShot(delay, look)
-    open_it()
-    QTest.qWait(150)
-    return seen.get("got")
-
-
 def body(p, iface, mw, settings_ui, registry):
     R["problems"] = registry.check()
     engine = {n: mw.findChild(QAction, n) for n in ("mActionOptions", "mActionProjectProperties")}
@@ -87,11 +60,22 @@ def body(p, iface, mw, settings_ui, registry):
     R["by_shortcut"] = while_modal(key, about)
 
     def strip_of(w):
+        # On the hidden desktop an engine window now and then never gets the focus, which a window on a visible one
+        # does; the strip is put in when it does. Give it here what Windows gives there, and report the times.
+        focus = QApplication.focusWidget()
+        if w.metaObject().className() in ("QgsOptions", "QgsProjectProperties") and (
+                focus is None or focus.window() is not w):
+            R.setdefault("no_focus", []).append(w.metaObject().className())
+            w.activateWindow()
+            w.setFocus()
+            QTest.qWait(400)
         s = w.findChild(QWidget, "BiruniSettingsStrip")
         stack = w.findChild(QWidget, "mOptionsStackedWidget")
         out = {"class": w.metaObject().className(),
                "page": stack.currentWidget().objectName() if stack is not None else "",
-               "strip": s is not None and s.isVisible()}
+               "strip": s is not None and s.isVisible(), "exists": s is not None,
+               "focus": [type(QApplication.focusWidget()).__name__, QApplication.focusWindow() is not None],
+               "hook": [w.layout() is not None, w.layout() is not None and w.layout().menuBar() is not None]}
         if s is not None:
             from qgis.PyQt.QtCore import QPoint
             top = s.mapTo(w, QPoint(0, 0))
@@ -160,17 +144,22 @@ def body(p, iface, mw, settings_ui, registry):
 
     def later():
         m = QApplication.activeModalWidget()
-        if m is not None:
+        if m is not None and m.objectName() == "BiruniSettings":
             opened.append(about(m))
             m.reject()
+        elif len(opened) == 0 and tries[0] < 60:
+            tries[0] += 1
+            QTimer.singleShot(300, later)
 
+    tries = [0]
     settings_ui.set_enabled(False)          # «always the engine's windows»: the action opens the engine's
     R["disabled"] = while_modal(ours["mActionOptions"].trigger, strip_of, wanted="QgsOptions")
-    settings_ui.set_enabled(False)
+    mark("from engine")
     QTimer.singleShot(2500, later)
     while_modal(engine["mActionOptions"].trigger, press_alone, wanted="QgsOptions")
     QTest.qWait(3000)
     R["from_engine"] = [opened, settings_ui.enabled()]
+    mark("fallback")
 
     # the fallback: a fault in the window gives the engine's window; three faults switch ours off for the session
     from biruni.settings_ui import window as window_module

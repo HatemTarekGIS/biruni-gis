@@ -32,6 +32,10 @@ def sheet(t, root):
 {r} QFrame#SNote {{ border: 1px solid {t['info']}; border-radius: 8px; background: {t['info_soft']}; }}
 {r} QFrame#SNote[level="warning"] {{ border-color: {t['warning']}; background: {t['warning_soft']}; }}
 {r} QFrame#SNote QLabel {{ background: transparent; color: {t['text']}; }}
-{r} QComboBox, {r} QAbstractSpinBox {{ min-height: 24px; }}
+{r} QComboBox {{ min-height: 24px; }}
+{r} QAbstractSpinBox {{ min-height: 24px; background: {t['base']}; color: {t['text']};
+    border: 1px solid {t['control_border']}; border-radius: 4px; padding: 1px 6px; }}
+{r} QAbstractSpinBox:focus {{ border: 2px solid {t['accent']}; padding: 0 5px; }}
+{r} QAbstractSpinBox:disabled {{ background: {t['window']}; color: {t['text_disabled']}; border-color: {t['border']}; }}
 {r} QLineEdit#SSearch {{ min-height: 22px; }}
 """

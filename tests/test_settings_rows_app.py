@@ -98,7 +98,7 @@ def body(p, iface, mw, settings_ui, registry):
     R["snap_off"] = project.snappingConfig().enabled()
     tick("project.snap", True)
     choose("project.snap_type", "segment")
-    number("project.snap_tolerance", 17.5)
+    number("project.snap_tolerance", 17)
     choose("project.snap_unit", "map")
     c = project.snappingConfig()
     R["snap"] = [c.enabled(), c.typeFlag() == Qgis.SnappingTypes(Qgis.SnappingType.Segment), c.tolerance(),
@@ -207,12 +207,16 @@ if __name__ == "__main__":
     assert R["null"] == "-none-" and R["autosave"] == 7 and R["reminder"] == 4 and R["timeout"] == 90000
     assert R["smooth"][0] != R["smooth"][1] and R["cores"] == 3, (R["smooth"], R["cores"])
     assert R["light"][0] is True and R["light"][1] is False and R["light"][2] and R["light_off"] == [False, True]
-    assert R["snap_off"] is False and R["snap"] == [True, True, 17.5, True] and R["shared"] and R["unit"] and R["paths"]
+    assert R["snap_off"] is False and R["snap"] == [True, True, 17.0, True] and R["shared"] and R["unit"] and R["paths"]
     assert R["crs"] == [R["crs"][0], "EPSG:22992", True] and R["crs_undone"] == R["crs"][0] != "EPSG:22992", R["crs"]
     assert R["workspace"] == "surveyor"
     assert R["language"][0] == "fr" and R["language"][1] == 1 and R["language"][2] == "fr", R["language"]
     assert R["notes"] and R["after_note"] not in ("", "NONE"), (R["notes"], R["after_note"])
     assert R["engine_always"] is False and R["engine_never"] is True
+    # a modal window of a door leaves the settings window under it; a door to the map's side closes it first
+    stay = {k: v[1] for k, v in R["doors"].items()}
+    assert all(stay[k] for k in ("office.identity", "office.export", "office.import", "coords.why",
+                                  "advanced.shortcuts", "advanced.custom_crs", "advanced.plugins")), stay
     silent = [k for k, v in R["doors"].items() if not (v[0] or v[2] or v[3]) and k != "office.import"]
     assert R["asked_for_file"], "the import asks for a file"
     assert not silent, ("doors that opened nothing", silent)

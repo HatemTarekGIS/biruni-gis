@@ -28,6 +28,7 @@ def body(p, iface, mw, settings_ui, registry):
     project.addMapLayer(QgsVectorLayer("Point?crs=EPSG:4326", "points", "memory"))
     project.setTitle("Nile Delta survey" if not i18n.is_rtl() else "مسح دلتا النيل")
     project.setCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
+    QTest.qWait(800)                    # the engine gives a new system its ellipsoid a moment later
     project.setEllipsoid("NONE")
 
     def shot(widget, name):

@@ -59,7 +59,11 @@ def add_strip(dialog, plugin, project):
     layout = dialog.layout()
     if layout is None or layout.menuBar() is not None:
         return False
-    layout.setMenuBar(Strip(dialog, plugin, project))      # above the content, whatever kind of layout it is
+    strip = Strip(dialog, plugin, project)
+    layout.setMenuBar(strip)            # above the content, whatever kind of layout it is
+    strip.show()                        # the window may be on the screen already
+    layout.invalidate()
+    layout.activate()
     return True
 
 
@@ -80,6 +84,7 @@ class Doors(QObject):
             except Exception as exc:  # noqa: BLE001 - the engine's entry stays
                 store.log("settings: stand-in " + engine_name, exc)
         QApplication.instance().focusWindowChanged.connect(self.on_window)
+        QApplication.instance().focusChanged.connect(self.on_focus)     # a window that is not activated still
         tk.theme_listen(plugin, self.recolour)
 
     def open_settings(self):
@@ -110,17 +115,28 @@ class Doors(QObject):
             return
         try:
             widget = QWidget.find(int(win.winId()))
-            if widget is None:
-                return
-            project = WINDOWS.get(widget.metaObject().className())
-            if project is not None:
-                add_strip(widget, self.plugin, project)
+            if widget is not None:
+                self._look(widget)
         except Exception as exc:  # noqa: BLE001 - a slot must not raise into Qt
             store.log("settings: engine window", exc)
+
+    def on_focus(self, _old, new):
+        if new is None:
+            return
+        try:
+            self._look(new.window())
+        except Exception as exc:  # noqa: BLE001
+            store.log("settings: engine window", exc)
+
+    def _look(self, widget):
+        project = WINDOWS.get(widget.metaObject().className())
+        if project is not None:
+            add_strip(widget, self.plugin, project)
 
     def remove(self):
         try:
             QApplication.instance().focusWindowChanged.disconnect(self.on_window)
+            QApplication.instance().focusChanged.disconnect(self.on_focus)
         except (TypeError, RuntimeError):
             pass
         tk.theme_unlisten(self.plugin, self.recolour)
