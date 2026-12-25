@@ -372,6 +372,8 @@ def zipped():
     old.takeMapLayer(lyr)
 
 
-for part in (per_field, height, parts, manifest, saving, cancel, shapefile, children, old_package, photos, zipped):
-    section(part)
-done()
+if __name__ == "__main__":
+    for part in (per_field, height, parts, manifest, saving, cancel, shapefile, children, old_package, photos,
+                 zipped):
+        section(part)
+    done()

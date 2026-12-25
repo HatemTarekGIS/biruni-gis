@@ -681,8 +681,7 @@ def _close_ticket(path, table, plan, applied, undo_of):
         with Diwan(path) as d:
             mapping = d.ids(table)
         by_uid = {u: f for f, u in mapping.items()}
-        entries = plan.source.entries
-        wanted = [u for u in entries if u in by_uid] + [u for u, _f in born.values()]
+        wanted = plan.source.came_back_changed() + [u for u, _f in born.values()]
         now = main.get([by_uid[u] for u in wanted if u in by_uid])
         after = {u: now[by_uid[u]] for u in wanted if u in by_uid and by_uid[u] in now}
     finally:

@@ -139,16 +139,22 @@ def _ogr_geometry(data, flat):
     return force(g) if force is not None and ogr.GT_Flatten(g.GetGeometryType()) != flat else g
 
 
-def _prune_backups(path, keep):
-    """The newest ``keep`` of this file's "before return" copies stay."""
+def _prune_backups(path, keep, newest=""):
+    """The newest ``keep`` of this file's "before return" copies stay; ``newest``, just made, always does.
+
+    Within one second a name freed by an earlier pruning is used again, so the order there is the files' own time."""
     folder, base = os.path.split(os.path.abspath(path))
-    pattern = re.compile(re.escape(os.path.splitext(base)[0]) + r"\.before-return-(\d{8}-\d{6})(?:-(\d+))?\.gpkg$")
+    pattern = re.compile(re.escape(os.path.splitext(base)[0]) + r"\.before-return-(\d{8}-\d{6})(?:-\d+)?\.gpkg$")
     found = []
     for name in os.listdir(folder):
         hit = pattern.match(name)
         if hit:
-            found.append((hit.group(1), int(hit.group(2) or 1), os.path.join(folder, name)))
-    for _at, _n, old in sorted(found, reverse=True)[max(keep, 1):]:
+            old = os.path.join(folder, name)
+            try:
+                found.append((old == newest, hit.group(1), os.stat(old).st_mtime_ns, old))
+            except OSError:
+                pass
+    for *_order, old in sorted(found, reverse=True)[max(keep, 1):]:
         try:
             os.remove(old)
         except OSError:
@@ -252,7 +258,7 @@ def apply_ogr(path, table, patch, run, feedback=None, keep=3):
                 applied.uids = {new_key: d.uid_of(table, fid) for new_key, fid in added}
             except Exception as e:      # noqa: BLE001
                 applied.warnings.append(f"history: {e}")
-        _prune_backups(path, keep)
+        _prune_backups(path, keep, applied.backup)
         return applied
     finally:
         _BUSY.discard(key)

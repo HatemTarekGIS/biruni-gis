@@ -420,6 +420,12 @@ class CopySource(plan.Source):
                                              tie=self.ties.get(key, ""), moved=moved)
 
     # -- after a run ---------------------------------------------------------------------------------------------
+    def came_back_changed(self):
+        """The sent rows that are gone or differ from what was last known. Only they are kept in the ticket: a row
+        that came back as it was still compares equal to what is there, so a large copy adds little per return."""
+        return [u for u in self.entries if not u.startswith("~")
+                and (u not in self.claims or self.claims[u] is not None)]
+
     def seen(self, table_n, born_ids, after_rows):
         """What the ticket keeps. ``born_ids``: {key: (uid, main fid)} of the rows that were added; ``after_rows``:
         {uid: State of the main row after writing} for the unsent columns."""
@@ -431,8 +437,7 @@ class CopySource(plan.Source):
             a.update({k: v for k, v in theirs.a.items() if k in set(self.names)})
             return State(theirs.g, a)
 
-        keys = [u for u in self.entries if not u.startswith("~")
-                and (self.claims.get(u) is not None or u not in self.claims)]
+        keys = self.came_back_changed()
         states = {}
         for at in range(0, len(keys), plan.PAGE):
             states.update(self.states(keys[at:at + plan.PAGE]))
