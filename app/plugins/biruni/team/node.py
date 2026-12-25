@@ -610,7 +610,8 @@ class Node(QObject):
         elif e["kind"] != "field":
             self._apply_run([e])
             return
-        if self.store.has(e["uid"]):
+        kept = self._kept(e)
+        if kept and kept != "again":
             if e["author"] == self.me_id:
                 self.store.drop_outbox(e["uid"])
             return
@@ -624,9 +625,22 @@ class Node(QObject):
                 self._defer(e)
                 self._unwritten()
                 return
-        self.store.append(e)
+        self.store.append(e, again=kept == "again")
         self._note(e)
         peer.unwait(self.store, [e["uid"]])
+
+    def _kept(self, e):
+        """Is this entry in this computer's log and file? "" no, "yes", or "again": it is in the log from before a
+        fresh copy of the files was taken, and that copy was made before the entry entered the new host's stream (a
+        host keeps one copy for ten minutes). It must be written into the fresh file; it used to be skipped, and this
+        computer's own last edit was missing from its own map for good."""
+        at = self.store.place(e["uid"])
+        if at is None:
+            return ""
+        fresh = self.store.get("fresh_copy") or {}
+        if e.get("seq") is not None and int(e["seq"]) > int(fresh.get("head", 1 << 60)) and at <= fresh["log"]:
+            return "again"
+        return "yes"
 
     def _apply_field(self, lyr, st):
         fd = st.get("field") or {}
@@ -718,7 +732,7 @@ class Node(QObject):
             i = j
 
     def _apply_run(self, run):
-        done, changes, seen = [], {}, set()
+        done, changes, seen, again = [], {}, set(), set()
         mode_on = rules.peer_apply(self.store, self.lookup_member)
         fids = {}
         for e in run:
@@ -729,7 +743,10 @@ class Node(QObject):
         observed, unwait_uids = [], []
         for e in run:
             key, fid = e["layer"], int(e["fid"])
-            if e["uid"] in seen or self.store.has(e["uid"]):
+            kept = "yes" if e["uid"] in seen else self._kept(e)
+            if kept == "again":
+                again.add(e["uid"])
+            elif kept:
                 if e["author"] == self.me_id:
                     self.store.drop_outbox(e["uid"])
                 unwait_uids.append(e["uid"])
@@ -788,7 +805,7 @@ class Node(QObject):
         for hlc in observed:
             peer.observe(self, hlc)
         if done:
-            self.store.append_many(done)
+            self.store.append_many(done, again)
             for e in done:
                 self._note(e)
         if unwait_uids:
@@ -1710,6 +1727,7 @@ class Node(QObject):
         self.store.put("sid", room_info.get("sid"))   # the stream this computer now follows
         self._keep_settings(room_info.get("settings"))
         self.since = snap["head"]
+        self.store.put("fresh_copy", {"head": int(self.since or 0), "log": self.store.head()})   # see _kept
         self.store.put("since", self.since)
         # sent above: those the host took are in the new copy; conflicts are kept to be chosen, a refused change
         # is undone here, one waiting for a save stays to be sent again
@@ -1999,6 +2017,13 @@ def download_snapshot(client, token, folder, progress, cancelled=lambda: False):
             "lww": v.get("lww")}
 
 
+def noted_path(folder, path):
+    """A file as it is compared in the room's store: inside the room's folder from there (the folder may be moved)."""
+    path = os.path.normcase(os.path.realpath(path))
+    root = os.path.normcase(os.path.realpath(folder)) + os.sep
+    return path[len(root):] if path.startswith(root) else path
+
+
 def point_layers_at(node, snap):
     """Point the shared layers at a fresh copy (after a change of host) and take its versions."""
     for key, lyr in node.layers.items():   # every unsaved edit is saved first: pointing away would drop it
@@ -2007,6 +2032,7 @@ def point_layers_at(node, snap):
             if not lyr.commitChanges(True):
                 raise OSError(tr("The edits of the layer {name} could not be saved, so its new copy was not opened. "
                                  "Save or undo them, then wait a moment.").format(name=lyr.name()))
+    folder, files = node.room_folder(), dict(node.store.get("current_files") or {})
     for key, lyr in node.layers.items():
         table = (node.store.get("layers", {}).get(key) or {}).get("table", "")
         from .snapshot import inside
@@ -2015,8 +2041,15 @@ def point_layers_at(node, snap):
         if not path:
             continue
         uri = path.replace("\\", "/") + "|layername=" + table
+        left = noted_path(folder, lyr.source().split("|")[0])
         lyr.setDataSource(uri, lyr.name(), "ogr")
         lyr.triggerRepaint()
+        now = noted_path(folder, path)
+        before = [p for p in (files.get(key) or {}).get("before") or [] if p not in (left, now)]
+        files[key] = {"now": os.path.relpath(os.path.realpath(path), os.path.realpath(folder)),
+                      "before": before + ([left] if left != now else [])}
+    # the project may be closed without saving it: it would open the files from before (see session.use_current_files)
+    node.store.put("current_files", files)
     node.store.con.execute("DELETE FROM versions")
     node.store.set_versions([tuple(v) for v in snap["versions"]])
     node.store.lww_load(snap.get("lww"))

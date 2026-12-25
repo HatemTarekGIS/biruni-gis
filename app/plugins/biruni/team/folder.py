@@ -1793,6 +1793,7 @@ class FolderCarrier:
         node.rebase(wbody["room_info"], snap, ())
         with st._lock:
             st.con.execute("DELETE FROM ops WHERE seq>?", (at_seq,))
+        st.put("fresh_copy", None)       # what the log still holds is in the copy; the freed numbers are used again
         node.member = wbody["member"]
         st.put("rank", node.member.get("rank", 99))
         node._apply_rights(node.member.get("rights") or {})
