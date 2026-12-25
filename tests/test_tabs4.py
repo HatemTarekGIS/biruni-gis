@@ -135,6 +135,10 @@ def members(cid, seen=None):
     """The command ids a menu of a button holds, all the way down."""
     seen = set() if seen is None else seen
     menu = CATALOG[cid].menu
+    if cid.startswith("share_"):        # a sharing door's arrow menu is built when it opens; the registry lists it
+        from biruni.sharing_ui import registry
+
+        menu = list(registry.commands(cid[len("share_"):]))
     for m in menu if isinstance(menu, (list, tuple)) else ():
         if m not in seen:
             seen.add(m)
@@ -158,6 +162,9 @@ check(len(buttons_of(rib, "edit")) <= 30, "Edit stays under 30 buttons")
 
 # nothing lost: each old command is on its tab, in a menu of its tab, or at least found by the search
 all_on_ribbon = set().union(*every.values())
+for tab in rib.pages:                       # the sharing doors stand on tabs this list does not name
+    for b in buttons_of(rib, tab):
+        all_on_ribbon |= {b.cmd.id} | members(b.cmd.id)
 for tab, ids in OLD.items():
     lost = [c for c in ids if c not in every[tab] and c not in all_on_ribbon and c not in SEARCH_ONLY]
     check(not lost, f"{tab}: every command it had is still on the ribbon or in a menu {lost or ''}")

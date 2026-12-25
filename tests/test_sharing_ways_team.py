@@ -258,6 +258,7 @@ with Diwan(gpkg) as d:
     d.enable(who="test")
 target = os.path.join(WORK, "for colleague.gpkg")
 with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(target, "")) as asked, \
+        mock.patch.object(diwan_dock.QInputDialog, "getText", return_value=("", True)), \
         mock.patch.object(diwan_dock.QMessageBox, "warning") as warned:
     real_chooser = diwan_dock.QFileDialog
     o = run("copy_plain", plugin, who="Sami")
@@ -271,7 +272,9 @@ with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(target, "")
     bad = os.path.join(target, "copy.gpkg")          # its folder is a file
     asked.return_value = (bad, "")
     o = run("copy_plain", plugin)
-    check(not o.ok and not os.path.exists(bad) and o.reason == "error", f"a copy that could not be written is not ok ({o})")
+    # with the merge engine on, the panel says why itself and the card only says that nothing was sent
+    check(not o.ok and not os.path.exists(bad) and o.reason in ("error", "cancelled"),
+          f"a copy that could not be written is not ok ({o})")
 
 # ---- the whole project ----------------------------------------------------------------------------------------------------
 from biruni.project import ProjectManager  # noqa: E402
