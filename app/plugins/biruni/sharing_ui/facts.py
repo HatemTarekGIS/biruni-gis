@@ -74,6 +74,27 @@ def _phones_linked(dock):
     return bool(doc.get("rows") if isinstance(doc, dict) else doc)
 
 
+def _office_in_use():
+    from ..health import checks
+    from ..health.dialog import make_ctx
+
+    return bool(checks.office_in_use(make_ctx()))
+
+
+def _photo_lock():
+    """(photos are sent unlocked, how many others can open them): the office's own list. A new office that has not
+    started receiving yet gets normal pictures at its first start (the panel's _default_seal_choice)."""
+    from qgis.core import QgsApplication
+
+    from ..field_photos import recipients
+
+    d = recipients.load(os.path.join(QgsApplication.qgisSettingsDirPath(), "biruni"))
+    plain = d.get("plain") is True
+    if not d["seq"] and not plain:
+        plain = not _cached("office", _office_in_use)
+    return plain, sum(1 for e in d["r"] if "photo" in e["scope"])
+
+
 def _fp(plugin):
     mod = _loaded("field_photos.dock")
     dock = getattr(mod, "_DOCK", {}).get(id(plugin)) if mod is not None else None
@@ -186,6 +207,17 @@ def quick(plugin):
     _safe(out, "lan", lambda: _cached("lan", _has_network))
     _safe(out, "pub_online", lambda: not os.environ.get("BIRUNI_PUBMAP_FILE_ONLY"))     # pubmap.gdrive.ONLINE
     _safe(out, "pub_signed", pub_signed)
+    def live_entry():
+        mod = _loaded("live_share.dock")
+        dock = mod._DOCK.get(id(plugin)) if mod is not None else None
+        share = getattr(dock, "share", None)
+        return str(share.gate.entry) if share is not None else ""
+
+    _safe(out, "live_entry", live_entry)
+    _safe(out, "photos", _photo_lock)
+    out["fp_plain"], out["fp_others"] = out.pop("photos", (True, 0))     # unknown: never claim a lock
+    _safe(out, "mailbox", lambda: str(settings.value("biruni/mailbox/on", "")).lower() in ("1", "true", "yes", "on")
+          and bool(settings.value("biruni/bridge/own-relay", "")))
     _safe(out, "r4", lambda: importlib.util.find_spec(f"{_ROOT}.merge3") is not None)
     try:
         out["room"], out["room_kind"] = _room()

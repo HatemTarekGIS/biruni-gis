@@ -1,7 +1,7 @@
 """The one new store of R5: what left this computer as a file, and who it was for.
 
 A global setting (never the project file), a JSON list of lines. It never holds a key, a link, a room code or a token:
-a line that looks like it has one is refused. Pure Python: the settings object has value() and setValue(), and may
+a part that looks like one is masked, the line itself is always kept. Pure Python: the settings object has value() and setValue(), and may
 have sync() and fileName() (QgsSettings has both), which make two windows of Biruni safe to write together."""
 import datetime as dt
 import json
@@ -23,17 +23,34 @@ _log = logging.getLogger("biruni.sharing")
 
 _LINK = re.compile(r"[a-z][a-z0-9+.-]*://\S*#|[#?&](k|sk|key|token|secret|p)=|://[^/\s]*:[^/\s]*@", re.I)
 _URL = re.compile(r"\b(https?|wss?|mqtts?)://", re.I)
-_ROOM_CODE = re.compile(r"(?<![0-9A-Za-z])(?:[0-9A-TV-Za-tv-z]{4}[- ]){3}[0-9A-TV-Za-tv-z]{4}(?![0-9A-Za-z])")
+_ROOM_CODE = re.compile(r"(?<![0-9A-Za-z])(?=((?:[0-9A-TV-Za-tv-z]{4}[- ]){3}[0-9A-TV-Za-tv-z]{4}(?![0-9A-Za-z])))")
 _JWT = re.compile(r"eyJ[\w-]{8,}\.[\w-]{8,}\.")
 _RUN = re.compile(r"[A-Za-z0-9_\-+=]{22,}")
+_TOKEN = re.compile(r"(?<![A-Za-z0-9])(ya29\.[\w-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AIza[\w-]{30,}"
+                    r"|sk-[A-Za-z0-9_-]{24,})")
+_WORDS = re.compile(r"\S*(?:[a-z][a-z0-9+.-]*://|[#?&](?:k|sk|key|token|secret|p)=)\S*", re.I)
+NAMES = ("title", "path", "project")      # names somebody typed: only a real key or link is taken out of them
+MASK = "\u2026"
 
 
-def _random_run(run):
+_WORD = re.compile(r"[A-Z][a-z]{2,}|[a-z]{3,}|[A-Z]{3,}|(?<![a-z])(?:Al|Of|No)(?![a-z])")
+
+
+def _wordy(letters, need):
+    """Mostly words somebody typed ("AlWadiParcels2025RevA3"). A key drawn by chance is so fewer than once in a
+    thousand."""
+    n = sum(c.isalpha() for c in letters)
+    return n > 0 and sum(len(w) for w in _WORD.findall(letters)) >= need * n
+
+
+def _random_run(run, need=0.88):
     """A long run that looks drawn by chance (a key or token in base64), not a name somebody typed: the case and
     digits change far more often than in words."""
     letters = run.replace("-", "").replace("_", "").replace("+", "").replace("=", "")
     if len(letters) >= 40 and all(c in "0123456789abcdefABCDEF" for c in letters):
         return True
+    if _wordy(run, need):
+        return False
     long = len(run) >= 40             # a key of 32 bytes is 43 characters
     if not (any(c.islower() for c in letters) and any(c.isupper() for c in letters)
             and (long or any(c.isdigit() for c in letters))):
@@ -43,15 +60,58 @@ def _random_run(run):
     return changes / (len(kind) - 1) >= (0.38 if long else 0.45)
 
 
-def looks_secret(value, is_path=False):
+def _key_in_a_name(run):
+    """In a file, layer or project name only what has the length and the disorder of a real key counts."""
+    if len(run) < 40:
+        return False
+    letters = run.replace("-", "").replace("_", "").replace("+", "").replace("=", "")
+    if len(letters) >= 40 and all(c in "0123456789abcdefABCDEF" for c in letters):
+        return True
+    return any(c.isdigit() for c in letters) and _random_run(run, 0.8)
+
+
+def _is_room_code(text):
+    """Four groups of four are also "West Road Main Gate": a room code is what Biruni prints (capitals, hyphens,
+    without I L O U), or holds letters and digits mixed inside one group."""
+    groups = re.split(r"[- ]", text)
+    printed = " " not in text and text == text.upper() and not set("ILOU") & set(text)
+    typed = text in (text.upper(), text.lower())                # retyped: one case throughout
+    return printed or typed and any(any(c.isdigit() for c in g) and any(c.isalpha() for c in g) for g in groups)
+
+
+def _spans(text, field):
+    """[(start, end)] of the parts of ``text`` that must never be kept. field: the ledger's field name."""
+    name = field in NAMES
+    found = [m.span() for m in _WORDS.finditer(text) if _LINK.search(m.group(0)) or _URL.search(m.group(0))]
+    found += [m.span() for m in re.finditer(r"\S+", text) if _LINK.search(m.group(0)) or _JWT.search(m.group(0))
+              or _TOKEN.search(m.group(0))]
+    if field not in ("path", "project"):
+        found += [m.span(1) for m in _ROOM_CODE.finditer(text) if _is_room_code(m.group(1))]
+    random = _key_in_a_name if name else _random_run
+    for m in _RUN.finditer(text):       # "/", "\\" and "." are not part of a run: each part of a path is its own
+        if random(m.group(0)):
+            found.append(m.span())
+    return found
+
+
+def looks_secret(value, field="who"):
     """True when the text holds something that must never be kept."""
+    return bool(_spans(str(value or ""), field))
+
+
+def masked(value, field="who"):
+    """The text with every such part replaced by "\u2026"; "" when that cannot be done safely."""
     text = str(value or "")
-    if _LINK.search(text) or _JWT.search(text):
-        return True
-    if _URL.search(text) or (not is_path and _ROOM_CODE.search(text)):
-        return True
-    parts = re.split(r"[\\/.]", text) if is_path else [text]
-    return any(_random_run(m.group(0)) for p in parts for m in _RUN.finditer(p))
+    spans = sorted(_spans(text, field))
+    if not spans:
+        return text
+    out, at = "", 0
+    for a, b in spans:
+        if a >= at:
+            out += text[at:a] + MASK
+        at = max(at, b)
+    out += text[at:]
+    return "" if _spans(out, field) else out
 
 
 def _now():
@@ -147,13 +207,13 @@ class Ledger:
         return [d for d in data if isinstance(d, dict) and all(isinstance(d.get(k), str) for k in FIELDS)]
 
     def lines(self, project=None):
-        """Newest last. ``project``: only the lines of this project file."""
-        rows = self._read()
+        """Newest last. ``project``: only the lines of this project file. A line that is old is not shown, and not
+        deleted either: a clock that is wrong for a day must not lose a year of lines (the cap keeps the size)."""
+        rows = [r for r in self._read() if not self._stale(r)]
         return rows if project is None else [r for r in rows if _same_path(r["project"], project)]
 
     # ---- writing ------------------------------------------------------------------------------------------------
     def _write(self, rows):
-        rows = [r for r in rows if not self._stale(r)]
         self.settings.setValue(SETTING, json.dumps(rows[-self.cap:], ensure_ascii=False))
         self._sync()
 
@@ -167,15 +227,20 @@ class Ledger:
     def _clean(line):
         out = {}
         for k in FIELDS:
-            v = str(line.get(k) or "")[:_TEXT_MAX]
-            if k not in ("id", "since") and looks_secret(v, is_path=k in ("path", "project")):
-                raise ValueError(f"the field {k} looks like a secret")     # never the value in the message
-            out[k] = v
+            v = str(line.get(k) or "")[:_TEXT_MAX * 4]
+            if k not in ("id", "since"):
+                clean = masked(v, k)
+                if clean != v:
+                    _log.warning("sharing: a part of the field %s was not kept", k)      # never the value
+                    if k in ("kind", "ref", "who_can", "state"):
+                        clean = ""                    # an id with a hole in it is no id
+                v = clean
+            out[k] = v[:_TEXT_MAX]
         return out
 
     def add(self, line):
         """Keep a line. -> its id. The same kind, file and project again refreshes the line instead of a second one.
-        Raises ValueError when anything in it looks like a secret."""
+        What looks like a secret in it is masked."""
         row = self._clean(line)
         row["who_can"] = row["who_can"] or "file"
         row["state"] = row["state"] or "out"
@@ -195,8 +260,7 @@ class Ledger:
         return row["id"]
 
     def mark(self, id, state):   # noqa: A002
-        if looks_secret(state):
-            raise ValueError("the state looks like a secret")
+        state = masked(state, "state")
         with _Lock(self.settings):
             rows = self._read()
             for r in rows:
@@ -209,8 +273,7 @@ class Ledger:
         """Change the title or "for whom" of a line."""
         if set(fields) - {"title", "who"}:
             raise ValueError("only the title and the person can be changed")
-        if any(looks_secret(v) for v in fields.values()):
-            raise ValueError("a field looks like a secret")
+        fields = {k: masked(v, k) for k, v in fields.items()}
         with _Lock(self.settings):
             rows = self._read()
             for r in rows:

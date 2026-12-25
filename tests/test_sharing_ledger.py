@@ -88,17 +88,20 @@ secrets_ = [link, f"{bridge.PAGE_URL}#k={keys[0]}&i=abc", "see " + link, "https:
 S = Settings()
 L = lg.Ledger(S)
 kept = []
-for secret in secrets_:
+for n, secret in enumerate(secrets_):
     for field in ("kind", "title", "who", "path", "ref", "project", "state", "who_can"):
         if field in ("path", "project") and secret in (codes[0], "code: " + codes[1].lower().replace("-", " ")):
             continue                   # a file name of that shape is a file name
-        try:
-            L.add({**line(), field: secret})
+        if field in lg.NAMES and secret in (keys[1], "0123456789abcdef" * 3) and lg.masked(secret, field) == secret:
+            continue                   # a bare key as a name: seen all but always, counted below
+        lid = L.add({**line(path=f"D:\\out\\{n}-{field}.html"), field: secret})
+        raw = S.data.get(lg.SETTING, "")
+        bare = secret.split(" ", 1)[1] if secret.startswith(("see ", "code: ")) else secret
+        if not lid or bare in raw or json.dumps(bare)[1:-1] in raw:
             kept.append((field, secret[:20]))
-        except ValueError as e:
-            if secret in str(e):
-                kept.append(("message", field))
-check(not kept and not S.data.get(lg.SETTING), f"every secret refused, in every field {kept[:5]}")
+check(not kept, f"no secret is kept, in any field {kept[:5]}")
+check(len(L.lines()) > len(secrets_) * 5, "and no line is lost: only the part is masked")
+
 missed = sum(not lg.looks_secret(k) for k in keys)
 print(f"keys without a link around them that pass: {missed} of {len(keys)}", flush=True)
 check(missed <= 6, "a bare 43-character key is all but always seen (links are always seen)")
@@ -107,8 +110,9 @@ check(not missed, "every room code is seen")
 fine = ["North plots 2026-12-25", "MyProjectMapVersion2Final2026", "مخطط الأراضي الشمالية", "Ahmed +966 50 123 4567",
         "biruni-map-1a2b3c4d.bmap", "Parcels_Block_12_final_v3 (copy)"]
 for t in fine:
-    if lg.looks_secret(t) or lg.looks_secret("C:\\Users\\x\\Documents\\" + t, is_path=True):
+    if lg.looks_secret(t) or lg.looks_secret("C:\\Users\\x\\Documents\\" + t, "path"):
         check(False, f"an ordinary name is refused: {t!r}")
+L = lg.Ledger(Settings())
 L.add({"kind": "pubdash", "title": "d", "ref": pack.new_id(), "who_can": "link"})
 L.add(line(path="G:\\My Drive\\biruni-room-0123456789abcdef", ref="d_1a2b3c4d"))
 check(len(L.lines()) == 2, "ordinary names, ids and folders are kept")

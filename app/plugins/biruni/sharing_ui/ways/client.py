@@ -74,7 +74,10 @@ def _file_dialog(command, action, kind):
 
 
 def _live_block(dock):
-    return CodeBlock(dock.qr.pixmap(), ((tr("Copy link"), dock, "_copy"),))
+    block = CodeBlock(dock.qr.pixmap(), ((tr("Copy link"), dock, "_copy"),))
+    share = dock.share
+    block.over = lambda: "" if dock.share is share else tr("Stopped. This link does not open the map now.")
+    return block
 
 
 def _live_done(way, dock):

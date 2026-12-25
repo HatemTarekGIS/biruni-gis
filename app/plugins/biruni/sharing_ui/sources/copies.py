@@ -75,9 +75,16 @@ class CopiesSource(Source):
                     continue
                 try:
                     meta, count = read_ticket(os.path.join(box, name))
-                    main = names.get(str(meta.get("main", "")).lower())
+                    made_from = os.path.basename(str(meta.get("main", "")))
+                    main = names.get(made_from.lower())
+                    renamed = ""
                     if main is None:
-                        continue
+                        # a file of that name beside it: another project's copy. No such file: it was renamed or
+                        # moved away, and the copy is still out
+                        if not made_from or os.path.exists(os.path.join(os.path.dirname(box), made_from)):
+                            continue
+                        renamed = tr("Made from {name}, which is not in this folder now.").format(
+                            name="\u2068" + made_from + "\u2069")
                     made = float(meta.get("made_at") or 0)
                 except (sqlite3.Error, OSError, ValueError):
                     broken = True
@@ -88,7 +95,7 @@ class CopiesSource(Source):
                     title=str(meta.get("copy") or "") or tr("Copy to edit"), who=str(meta.get("to") or ""),
                     since=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(made)) if made else "",
                     project=QgsProject.instance().fileName(), who_can="file", reach=state, more=more,
-                    detail=lines_of(tr("Features sent: {n}").format(n=count),
+                    detail=lines_of(tr("Features sent: {n}").format(n=count), renamed,
                                     tr("The copy came back.") if state == "back" else
                                     tr("A file that has left cannot be taken back."))))
         if broken:

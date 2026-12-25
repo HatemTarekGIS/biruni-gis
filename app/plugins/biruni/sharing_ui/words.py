@@ -53,7 +53,7 @@ def way(wid):
                     scan + (tr("Works; items are sent when there is signal."),), later),
         "fp_bridge": (tr("Phone anywhere"),
                       tr("The surveyor scans one code, once. After that, photos, forms and positions come here from any "
-                         "network, locked so that only this computer reads them."),
+                         "network."),
                       scan + (tr("Works; items are sent when there is signal."),), later),
         "fp_local": (tr("A phone on the same Wi-Fi"),
                      tr("The phone sends straight to this computer while both are on the same Wi-Fi or hotspot."),
@@ -148,17 +148,45 @@ def way(wid):
     }[wid]
 
 
-def who_can(cls):
-    """Who can open what leaves, by class (model.WHO_CAN)."""
+def who_can(cls, way_id=""):
+    """Who can open what leaves, by class (model.WHO_CAN). What of the photos is locked: ``photos_lines``."""
+    if way_id == "live_view" and cls == "link":
+        return tr("Anyone who has the link can see the map while Biruni is open; a link can be passed on.")
+    if way_id == "dash_live":
+        return tr("Anyone who has the link of a card can open it while the dashboard is shared; a card can be "
+                  "cancelled from 'What is shared now'.")
     return {
-        "code": tr("Whoever holds the code can send to you. Only this computer can read what arrives."),
+        "code": tr("Whoever holds the code can send to you."),
         "members": tr("Only members you accept, who also have the room code."),
         "approved": tr("Only the people you let in, one by one, while Biruni is open."),
+        "link_code": tr("Whoever has the link and types the code shown at that moment can see the map, while Biruni "
+                        "is open."),
         "link": tr("Anyone who has the link can open it; a link can be passed on. You can pause or remove it later "
                    "from 'What is shared now'."),
         "file": tr("This makes a file. Whoever gets the file can open it, and a file that has left cannot be taken "
                    "back."),
     }[cls]
+
+
+def photos_lines(plain, others, drive, mailbox, own_address):
+    """-> [(kind, sentence)] about the photos a phone sends, from the office's own settings. kind "photos", or
+    "open_photos" for a place where others can see them."""
+    if not plain:
+        if others:
+            return [("photos", tr("Each photo is locked on the phone: this computer and the {n} others the office "
+                                  "added for backup or emergency can open it.").format(n=others))]
+        return [("photos", tr("Each photo is locked on the phone: only this computer can open it."))]
+    out = [("photos", tr("Photos are sent as normal pictures, not locked (the office's choice)."))]
+    if drive:
+        out.append(("open_photos", tr("Anyone who can open the office's Google Drive folder can see the photos sent "
+                                      "through it, with their location and notes.")))
+    if mailbox:
+        out.append(("open_photos", tr("Photos waiting in your organisation's online storage can be seen by whoever "
+                                      "manages it.")))
+    if own_address:
+        out.append(("open_photos", tr("They pass through the company that serves your own address, and it can read "
+                                      "them.")))
+    return out
 
 
 def columns_line(all_columns, columns, layers):

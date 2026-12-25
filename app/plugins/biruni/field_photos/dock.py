@@ -2273,6 +2273,8 @@ class FieldPhotosDock(QDockWidget):
         s = QgsSettings()
         mode = self.mode.currentData()
         self._own = None
+        # receiving goes on when another project is opened: "What is shared now" names the one it belongs to
+        self.started_for = QgsProject.instance().absoluteFilePath()
         if mode == "own":
             from . import tunnel
 

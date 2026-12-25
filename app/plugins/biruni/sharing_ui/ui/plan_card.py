@@ -19,8 +19,15 @@ from .door_page import Label, LineRow, Page, clear, link
 
 _log = logging.getLogger("biruni.sharing")
 
+# the ways that keep "for whom": each leaves a file or a published link with a line of its own. The others keep
+# nothing, so the field is not shown for them.
+KEEPS_WHO = ("qfield", "package_zip", "review_page", "web_file", "sales_page", "pub_file", "pub_drive",
+             "dash_publish", "copy_ticket", "copy_plain")
+
 
 def primary_text(way, facts):
+    if way.id == "live_view" and facts.live_entry:
+        return tr("Show the link")             # it is already running: nothing is changed
     if way.all_columns and facts.personal_columns:
         return tr("Send with every column")
     wid = way.id
@@ -153,9 +160,14 @@ class PlanCard(Page):
             col.addWidget(b)
         col.addWidget(self._section(tr("How it goes")))
         col.addWidget(Label(way.sentence))
-        if way.steps:
+        steps = way.steps
+        if way.id == "live_view" and self.facts.live_entry:
+            col.addWidget(Label(tr("It is already running. Who can open it is changed in the full panel."), "Hint"))
+            if self.facts.live_entry != "approve":
+                steps = steps[:1]
+        if steps:
             col.addWidget(self._section(tr("What the other side does")))
-            for n, step in enumerate(way.steps, 1):
+            for n, step in enumerate(steps, 1):
                 line = QHBoxLayout()
                 line.setSpacing(6)
                 number = Label(f"{n}.", "Hint")
@@ -174,12 +186,12 @@ class PlanCard(Page):
             for kind, sentence in rows:
                 line = QHBoxLayout()
                 line.setSpacing(8)
-                sign = StatusGlyph("warning" if kind == "columns" else "info", 16)
+                sign = StatusGlyph("warning" if kind in ("columns", "open_photos") else "info", 16)
                 line.addWidget(sign, 0, Qt.AlignmentFlag.AlignTop)
                 line.addWidget(Label(sentence), 1)
                 inner.addLayout(line)
             col.addWidget(card)
-        if way.sends:
+        if way.sends and way.id in KEEPS_WHO:
             label = Label(tr("For whom? (optional; kept on this computer only)"), "Hint")
             col.addWidget(label)
             self.who_edit = QLineEdit(self.who_text)

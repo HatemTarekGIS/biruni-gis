@@ -138,9 +138,9 @@ check(len(lines) == 1 and lines[0]["kind"] == "web_map" and lines[0]["path"] == 
       and lines[0]["project"] == QgsProject.instance().fileName() and lines[0]["who_can"] == "file",
       f"a file that left is one line; uploads and returns are none ({len(lines)})")
 link = "https://map.biruni-gis.com/#k=" + "Ab1" * 15
-check(su.note("web_map", link) == "" and len(Ledger().lines()) == 1, "note() keeps no link and does not raise")
+check(su.note("web_map", link) and "Ab1Ab1" not in str(Ledger().lines()), "note() keeps no link and does not raise")
 su.on_activity("share", "site", link, "", 1, os.path.join(WORK, "site"))
 last = Ledger().lines()[-1]
-check(last["kind"] == "site" and last["title"] == "", "a refused title still leaves the line of the file")
+check(last["kind"] == "site" and last["title"] == "\u2026", "a masked title still leaves the line of the file")
 check(callable(su.install(None)), "install works before activity.LISTENERS exists")
 finish()

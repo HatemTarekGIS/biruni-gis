@@ -173,6 +173,7 @@ put_ledger(300)
 put_cards(GPKG, 40)
 put_tickets(20)
 put_tickets(1, "back")
+open(os.path.join(HOME, "Another project.qgz"), "w").close()      # another project of the same folder
 put_tickets(1, main="Another project.qgz")
 settings.setValue(phones.WISHED, json.dumps([slot("Probe.qgz"), slot("Other.qgz")]))
 settings.setValue(rooms.PENDING_KEY, json.dumps([{"tag": "t", "code": "x", "room": "غرفة <i>", "ts": 1700000000}]))

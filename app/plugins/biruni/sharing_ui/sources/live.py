@@ -27,7 +27,7 @@ class LiveSource(Source):
         if share is None:
             return []
         entry = share.gate.entry
-        who = "approved" if entry in ("approve", "code") else "link"
+        who = {"approve": "approved", "code": "link_code"}.get(entry, "link")
         since = ""
         if share.started:
             then = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=time.monotonic() - share.started)

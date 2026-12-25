@@ -79,7 +79,7 @@ def running(plugin, door):
             if DOOR_OF_SOURCE.get(source.name) != door:
                 continue
             out += [(source, i) for i in base.collect(plugin, ledger, (source,))
-                    if i.reach in RUNNING and i.stop not in ("none", "forget")]
+                    if i.here and i.reach in RUNNING and i.stop not in ("none", "forget")]
     except Exception:  # noqa: BLE001 - the menu still gives every command
         _log.exception("sharing: the running items could not be read")
     return out[:MOST_RUNNING]
@@ -102,10 +102,15 @@ def _glyph(plugin, name):
 def fill(plugin, door, menu):
     from ..commands import CATALOG
 
+    from .ui.door_page import clean, is_rtl
+    from .ui.shared_now import stop_word
+
     live = running(plugin, door)
     for source, item in live:
-        title = item.title if len(item.title) <= 40 else item.title[:39] + "…"
-        _add(menu, _plain(tr("Stop: {name}").format(name=title)), _stop, plugin, source, item)
+        title = clean(item.title, 40) or tr("Without a name")
+        # the line says what the press does: "Cancel the code: Ahmed" is not "Stop"
+        text = tr("{action}: {name}").format(action=stop_word(item.stop), name="\u2068" + title + "\u2069" if is_rtl() else title)
+        _add(menu, _plain(text), _stop, plugin, source, item)
     if live:
         menu.addSeparator()
     for purpose in registry.purposes(door):

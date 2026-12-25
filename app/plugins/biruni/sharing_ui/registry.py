@@ -35,7 +35,7 @@ _WAYS = {
     "fp_local": ((), "field_photos", "code", {"breaks_links": True}),
     "fleet_start": ((), "vehicles", "code", {}),
     "gps_bridge": ((), "phone_gps", "code", {}),
-    "qfield": ((), "qfield_send", "file", {"all_columns": True}),
+    "qfield": ((), "qfield_send", "file", {}),
     "phone_beside": ((), "phone_hub", "code", {}),
     "fp_own_address": ((), "field_photos", "code", {}),
     "fp_org_server": ((), "field_photos", "code", {}),

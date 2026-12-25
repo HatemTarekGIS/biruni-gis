@@ -2,7 +2,7 @@
 from ...i18n import tr
 from .. import words
 from ..model import ANYWHERE
-from . import CodeBlock, answers, confirm, done, follow, heard, no, remember, run_command, run_way, window
+from . import CodeBlock, answers, code_is_over, confirm, done, follow, heard, no, remember, run_command, run_way, window
 from . import failures
 
 WAYS = ("fp_keep", "fp_bridge", "fp_local", "fleet_start", "gps_bridge", "qfield", "phone_beside",
@@ -17,9 +17,12 @@ def _photos_dock(plugin):
 
 def _code_of(dock):
     """The receipt's block: the code on the panel, with the panel's own three buttons."""
-    return CodeBlock(dock.qr.pixmap(), ((tr("Copy image"), dock, "_qr_copy"),
-                                        (tr("Share on WhatsApp"), dock, "_qr_whatsapp"),
-                                        (tr("Save image"), dock, "_qr_save")))
+    block = CodeBlock(dock.qr.pixmap(), ((tr("Copy image"), dock, "_qr_copy"),
+                                         (tr("Share on WhatsApp"), dock, "_qr_whatsapp"),
+                                         (tr("Save image"), dock, "_qr_save")))
+    url, who = dock._qr_url, getattr(dock, "_qr_who", "") or ""
+    block.over = lambda: code_is_over(dock, url, who)
+    return block
 
 
 def _why_not_started(dock, mode):
@@ -113,7 +116,11 @@ def _gps(plugin, parent, plan, who):
     gps.show(plugin)
     if not dock.source.is_active() or not dock.qr_url.toolTip().startswith("https://"):
         return no(plan.way, "connect")
-    return done(plan.way, CodeBlock(dock.qr.pixmap()))
+    block = CodeBlock(dock.qr.pixmap())
+    url = dock.qr_url.toolTip()
+    block.over = lambda: "" if dock.source.is_active() and dock.qr_url.toolTip() == url \
+        else tr("Stopped. This code does not work now.")
+    return done(plan.way, block)
 
 
 def _qfield(plugin, parent, plan, who):
