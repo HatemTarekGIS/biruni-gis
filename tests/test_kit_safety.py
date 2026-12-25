@@ -179,4 +179,64 @@ sip.delete(o)
 testing.pump(10)
 check(True, "Deferred: a deleted owner does not crash a pending call")
 
+
+# ---- a window the engine makes and deletes itself, seen through a cast ----------------------------------------
+from qgis.PyQt.QtCore import QTimer  # noqa: E402
+from qgis.PyQt.QtWidgets import QApplication, QDialog, QInputDialog, QWidget  # noqa: E402
+
+
+class Seer(QObject):
+    """Holds the engine's dialog as Python met it, and what a cast gave."""
+
+    def __init__(self, cast, keep):
+        super().__init__()
+        self.cast, self.keep, self.held = cast, keep, []
+
+    def look(self):
+        window = QApplication.activeModalWidget()
+        for _ in range(3):
+            other = self.cast(window, QDialog)
+        self.held = [window, other] if self.keep else [window]
+        self.kids = len(window.children())
+        self.cast(window, QDialog)
+        self.same = len(window.children()) == self.kids
+        self.lived = all(safe.alive(w) for w in self.held)
+        window.reject()
+
+
+def through(cast, keep):
+    seer = Seer(cast, keep)
+    QTimer.singleShot(50, seer.look)
+    QInputDialog.getText(None, "t", "l")          # made and deleted by Qt, on its own stack
+    return seer
+
+
+plain = through(sip.cast, False)
+check(not sip.isdeleted(plain.held[0]), "the fault this guards against: after a plain cast sip calls a deleted window alive")
+forced = lambda obj, cls: safe.cast(obj, cls, always=True)  # noqa: E731
+for keep in (False, True):
+    seer = through(forced, keep)
+    check(seer.lived, f"cast, kept {keep}: alive while it is there")
+    check(not any(safe.alive(w) for w in seer.held), f"cast, kept {keep}: known as deleted afterwards")
+    check(seer.same, "one tether, however many casts")
+    check(all(sip.isdeleted(w) for w in seer.held[:1]), "and sip itself knows: code that never heard of casts is safe")
+safe.cast(QWidget(), QWidget, always=True)
+check(len(safe._casts) == 1, "casts of deleted windows are let go")
+w = QWidget()
+check(safe.cast(w, QWidget) is w, "nothing to cast: the same object")
+
+# ---- no plain cast of an engine widget elsewhere ---------------------------------------------------------------
+import re  # noqa: E402
+
+ALLOWED = {"received_commands.py", os.path.join("ui_kit", "safe.py")}      # form elements are not QObjects
+left = []
+for folder, _dirs, files in os.walk(PKG):
+    for name in files:
+        rel = os.path.relpath(os.path.join(folder, name), PKG)
+        if name.endswith(".py") and rel not in ALLOWED:
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                if re.search(r"\bsip\.cast\(", f.read()):
+                    left.append(rel)
+check(not left, f"every cast goes through safe.cast {left}")
+
 raise SystemExit(done())
