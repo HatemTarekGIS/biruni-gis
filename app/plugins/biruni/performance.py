@@ -23,6 +23,7 @@ from .i18n import tr
 ON_KEY = "biruni/lightmode/on"
 SAVED_KEY = "biruni/lightmode/previous"
 SUGGESTED_KEY = "biruni/lightmode/suggested"
+REPAIRED_KEY = "biruni/lightmode/repaired"
 BIG_LAYER = 500_000           # features
 BIG_RASTER = 4000             # pixels on the longer side
 LOW_RAM_GB = 8
@@ -30,26 +31,39 @@ LOW_CORES = 4
 LOW_DISK_GB = 5
 
 
+# The engine's older names of these settings, which light mode wrote until 0.8.0. At each start the engine moves such a
+# value to the new name, so what light mode had changed could not be found again under the old one.
+RENAMED = {
+    "qgis/enable_render_caching": "rendering/enable-render-caching",
+    "qgis/map_update_interval": "qgis/map-update-interval",
+    "qgis/enable_anti_aliasing": "qgis/enable-anti-aliasing",
+    "qgis/enableMapTips": "map-tips/enabled",
+    "qgis/monitorDirectoriesInBrowser": "qgis/monitor-directories-in-browser",
+    "qgis/scanZipInBrowser2": "qgis/scan-zip-in-browser",
+    "qgis/scanItemsInBrowser2": "browser/scan-items",
+}
+
+
 def light_settings(cores=None):
-    """The QGIS settings light mode uses (key -> value)."""
+    """The QGIS settings light mode uses (key -> value), by the names the engine reads."""
     cores = cores or os.cpu_count() or 2
     return {
-        "qgis/enable_render_caching": True,          # redraw from cache when nothing changed
+        "rendering/enable-render-caching": True,     # redraw from cache when nothing changed
         "qgis/parallel_rendering": True,
         "qgis/max_threads": max(1, min(cores - 1, 2)),  # leave cores for the interface and other programs
-        "qgis/map_update_interval": 500,             # fewer partial redraws while drawing
-        "qgis/enable_anti_aliasing": False,
+        "qgis/map-update-interval": 500,             # fewer partial redraws while drawing
+        "qgis/enable-anti-aliasing": False,
         "qgis/simplifyDrawingHints": 1,              # simplify geometries while drawing
-        "qgis/simplifyAlgorithm": 0,                 # distance (the fastest)
+        "qgis/simplifyAlgorithm": "Distance",        # the fastest
         "qgis/simplifyDrawingTol": 1.5,              # pixels
         "qgis/simplifyLocal": True,                  # simplify on this computer, not on the server
         "qgis/simplifyMaxScale": 1.0,                # at every scale
-        "qgis/enableMapTips": False,
+        "map-tips/enabled": False,
         # the Browser panel: no watching of folders, no looking inside zip files, files known by their
         # extension only (opening every file to see what it is costs processor and disk)
-        "qgis/monitorDirectoriesInBrowser": False,
-        "qgis/scanZipInBrowser2": "no",
-        "qgis/scanItemsInBrowser2": "extension",
+        "qgis/monitor-directories-in-browser": False,
+        "qgis/scan-zip-in-browser": "no",
+        "browser/scan-items": "extension",
     }
 
 
@@ -213,19 +227,55 @@ def _snapshot(keys):
 
 
 def _same(a, b):
-    """Settings come back from the file as text: True and "true", 4 and "4" are the same."""
-    return str(a).lower() == str(b).lower()
+    """Settings come back from the file as text: True and "true", 4 and "4", 1.0 and "1" are the same."""
+    if str(a).lower() == str(b).lower():
+        return True
+    try:
+        return not isinstance(a, bool) and not isinstance(b, bool) and float(a) == float(b)
+    except (TypeError, ValueError):
+        return False
 
 
 def _restore(saved):
     s = QgsSettings()
     for k, (present, value, *written) in saved.items():
-        if written and not _same(s.value(k), written[0]):
-            continue  # changed in Options while light mode was on: the user's newer choice stays
-        if present:
-            s.setValue(k, value)
-        else:
-            s.remove(k)
+        for name in filter(None, (k, RENAMED.get(k))):      # saved by an older version: where the value is now
+            if written and not _same(s.value(name), written[0]):
+                continue  # changed in Options while light mode was on: the user's newer choice stays
+            if name != k and not s.contains(name):
+                continue
+            if present:
+                s.setValue(name, value)
+            else:
+                s.remove(name)
+
+
+def repair_left_light():
+    """Until 0.8.0 light mode, turned off after a restart, left the drawing settings light for good (see ``RENAMED``).
+    Once per computer: when light mode is off and the profile holds exactly the four values it left, they are taken
+    out. One value that differs is a choice of the user's, and then nothing is touched. -> True when repaired."""
+    s = QgsSettings()
+    if s.value(REPAIRED_KEY, False, type=bool):
+        return False
+    s.setValue(REPAIRED_KEY, True)
+    if is_on():
+        return False            # the saved values are put back when it is turned off
+    light = light_settings()
+    left = ("qgis/enable-anti-aliasing", "qgis/map-update-interval", "qgis/monitor-directories-in-browser",
+            "qgis/scan-zip-in-browser")
+    if not all(s.contains(k) and _same(s.value(k), light[k]) for k in left):
+        return False
+    for k in left:
+        s.remove(k)
+    return True
+
+
+def at_start(plugin):
+    """Called once when Biruni starts."""
+    if repair_left_light():
+        _apply_live(plugin.iface)
+    if is_on():
+        apply_runtime(plugin, True)
 
 
 def apply(iface, on):
@@ -262,10 +312,10 @@ def _apply_live(iface):
     if iface is None:
         return
     canvas = iface.mapCanvas()
-    canvas.setCachingEnabled(s.value("qgis/enable_render_caching", True, type=bool))
+    canvas.setCachingEnabled(s.value("rendering/enable-render-caching", True, type=bool))
     canvas.setParallelRenderingEnabled(s.value("qgis/parallel_rendering", True, type=bool))
-    canvas.setMapUpdateInterval(s.value("qgis/map_update_interval", 250, type=int))
-    canvas.enableAntiAliasing(s.value("qgis/enable_anti_aliasing", True, type=bool))
+    canvas.setMapUpdateInterval(s.value("qgis/map-update-interval", 250, type=int))
+    canvas.enableAntiAliasing(s.value("qgis/enable-anti-aliasing", True, type=bool))
     canvas.refresh()
 
 

@@ -101,12 +101,12 @@ def work():
 
         from biruni import performance
         s.setValue("qgis/max_threads", 4)
-        s.setValue("qgis/map_update_interval", 260)
+        s.setValue("qgis/map-update-interval", 260)
         performance.apply(iface, True)
         s.setValue("qgis/max_threads", 7)
         performance.apply(iface, False)
         res["user_choice_kept"] = int(s.value("qgis/max_threads"))
-        res["old_value_back"] = int(s.value("qgis/map_update_interval"))
+        res["old_value_back"] = int(s.value("qgis/map-update-interval"))
 
         # Restart now, closing cancelled, then a normal exit later
         from biruni import support
