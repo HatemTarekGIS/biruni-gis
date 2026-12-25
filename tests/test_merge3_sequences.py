@@ -462,6 +462,10 @@ class Run:
                     self.born[n] = "either"
         if {r.id: r for r in record.runs(self.main.target())}[run["id"]].undone:
             need(all_back, "marked undone and not all of it is back")
+        # what is back is no longer this run's: a later return may write it again, and that is the later run's
+        for n, (was, _did) in list(run["did"].items()):
+            if after.get(n) == was:
+                del run["did"][n]
 
     def play(self, steps):
         for _ in range(self.rng.randint(1, 3)):
@@ -506,7 +510,7 @@ def main_():
     bad, ran = [], 0
     began = time.time()
     while time.time() - began < seconds and len(bad) < 8:
-        kind = kinds[ran % len(kinds)]
+        kind = kinds[(first + ran) % len(kinds)]
         problem = one(kind, templates, first + ran)
         ran += 1
         if problem:
