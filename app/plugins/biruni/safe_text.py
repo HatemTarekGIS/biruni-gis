@@ -28,7 +28,8 @@ def bar_text(text):
     turn = QApplication.isRightToLeft() and _latin_first(text)    # a line that begins in Latin still reads from the right
     if not turn and not any(c in text for c in "<&\n"):
         return text
-    return f"<span>{chr(0x200f) if turn else ''}{outside(text)}</span>"
+    body = text.rstrip(chr(0x200f))                              # the mark that keeps the full stop in place stays last
+    return f"<span>{chr(0x200f) if turn else ''}{outside(body)}</span>{text[len(body):]}"
 
 
 def shown(text):
