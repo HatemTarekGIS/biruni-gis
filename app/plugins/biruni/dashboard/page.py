@@ -490,9 +490,10 @@ svg.ch{width:100%;height:100%;display:block;overflow:visible;direction:ltr}
 .vcol .tr>i{display:block;width:100%;height:0;border-radius:6px 6px 2px 2px;background:var(--ic,var(--wc));transition:height .7s cubic-bezier(.2,.8,.2,1)}
 .vcol .lb{color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pie{flex:1;min-height:0;display:flex;align-items:center;gap:16px}
-.pie svg.ch{width:auto;height:100%;max-height:230px;max-width:55%;aspect-ratio:1;flex:none}
-.pie .legend{flex-direction:column;gap:6px;padding:0;flex:1;min-width:0;overflow:auto;max-height:100%}
-.pie .legend button{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;width:100%;font-size:12.5px;padding:3px 4px}
+.pie svg.ch{width:auto;height:100%;max-height:230px;max-width:48%;aspect-ratio:1;flex:none}
+.pie .legend{flex-direction:column;gap:6px;padding:0;flex:1;min-width:0;overflow:hidden auto;max-height:100%}
+.pie .legend button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;width:100%;font-size:12.5px;padding:3px 4px}
+.pie .legend button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
 .pie .legend b{font-weight:650;color:var(--text)}
 .ch text.ptot{font-size:26px;font-weight:750;fill:var(--text)}
 /* table */
@@ -915,7 +916,7 @@ R.pie={make(c){const p=el('div','pie',null,c.body);c.svg=sv('svg',{viewBox:'-110
     const t=sv('title',null,p);t.textContent=i.label+': '+nf(i.value,st.decimals);a=a2})};
   const sm={};const t0=performance.now(),run=t=>{const p=Math.min(1,(t-t0)/700),e=1-Math.pow(1-p,3);draw(to.map((v,n)=>from[n]+(v-from[n])*e));if(p<1)requestAnimationFrame(run)};
   if(RM.matches||document.visibilityState!=='visible')draw(to);else requestAnimationFrame(run);keys.forEach((k,n)=>sm[k]=to[n]);c.slices=sm;
-  c.leg.textContent='';it.forEach((i,n)=>{const b=tapEl('button',c.leg,c.w.id,i.key);const sw=el('i',null,null,b);
+  c.leg.textContent='';it.forEach((i,n)=>{const b=tapEl('button',c.leg,c.w.id,i.key);b.title=i.label;const sw=el('i',null,null,b);
    sw.style.background=i.hidden?'repeating-linear-gradient(135deg,var(--muted) 0 2px,transparent 2px 4px)':(i.color||pal(n));el('span',null,i.label,b);el('b',null,i.hidden?T.hiddenItem:nf(tot?100*i.value/tot:0,0)+'%',b)})}};
 R.table={make(c){c.wrap=el('div','tbl',null,c.body);c.table=el('table',null,null,c.wrap);c.thead=el('thead',null,null,c.table);c.tbody=el('tbody',null,null,c.table);c.foot=el('div','tfoot',null,c.body);c.sort=null},
  update(c,d){const cols=Array.isArray(d.columns)?d.columns:[];let rows=Array.isArray(d.rows)?d.rows.slice():[];
