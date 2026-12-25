@@ -234,6 +234,7 @@ class Window(KitDialog):
     def _notes_area(self, col):
         self.notes_box = QVBoxLayout()
         self.notes_box.setSpacing(6)
+        self.notes_box.setContentsMargins(0, 6, 0, 4)
         col.addLayout(self.notes_box)
 
     def _group(self, col, text):

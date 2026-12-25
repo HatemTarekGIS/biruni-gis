@@ -129,6 +129,7 @@ pump(1.0)
 sent = js(pg, "JSON.stringify(window.__sent)") or "[]"
 check("guard_hello" in sent, "after the dashboard is built the page asks for its mark")
 # freeze what moves (the live dot's pulse, the freshness text) so marked/unmarked differ by the mark only
+js(pg, "(()=>{const t=Date.now();Date.now=()=>t;return 1})()")      # "41 seconds ago" stays the same in both pictures
 js(pg, "(()=>{const s=document.createElement('style');s.textContent='*,*::before,*::after{animation:none!important;"
        "transition:none!important}';document.head.appendChild(s);const f=document.getElementById('fresh');"
        "if(f){f.style.visibility='hidden'}return 1})()")
@@ -200,6 +201,14 @@ ATTACKS = [("original", lambda q: q), ("50% size", lambda q: scaled(q, 0.5)), ("
 
 # ---- the unmarked page and its PSNR --------------------------------------------------------------------------------
 plain = grab()
+
+
+def loss(marked, unmarked):
+    """The mark's own difference in dB."""
+    mse = float(((marked - unmarked) ** 2).mean())
+    return 10 * np.log10(255 ** 2 / mse) if mse > 0 else 99.0
+
+
 CARDS = [(f"c_{i:02d}", f"Card {i}") for i in range(10)]
 n_cards = 3 if QUICK else 10
 results = {name: [] for name, _ in ATTACKS}
@@ -208,7 +217,7 @@ psnrs = []
 for i, (cid, name) in enumerate(CARDS[:n_cards]):
     msg = guard.message(cid, b"\x07" * 32)
     js(pg, "BiruniDash.guard.clear();1")
-    plain = grab()                      # the same moment without the mark (relative times move)
+    plain = grab()                      # the same moment without the mark
     js(pg, "BiruniDash.feed(%s);1" % __import__("json").dumps(msg))
     shot = grab()
     end = time.monotonic() + 15         # a busy machine paints the mark later: a picture without it proves nothing
@@ -219,9 +228,7 @@ for i, (cid, name) in enumerate(CARDS[:n_cards]):
         check(js(pg, "document.querySelectorAll('.guardL').length") == 2, "the mark is two click-through layers")
         shot.save(os.path.join(os.environ.get("TEMP", "."), "guard_marked.png"))
         plain.save(os.path.join(os.environ.get("TEMP", "."), "guard_plain.png"))
-    a, b = arr(shot), arr(plain)
-    mse = float(((a - b) ** 2).mean())
-    psnrs.append(10 * np.log10(255 ** 2 / mse) if mse > 0 else 99.0)
+    psnrs.append(loss(arr(shot), arr(plain)))
     for an, fn in ATTACKS:
         t0 = time.monotonic()
         r = guard.detect(fn(shot), CARDS, sec=b"\x07" * 32)
@@ -262,8 +269,7 @@ for cid, name in CARDS[:3]:
     p0 = grab()
     js(pg, "BiruniDash.feed(%s);1" % __import__("json").dumps(guard.message(cid, b"\x07" * 32)))
     s = grab()
-    mse = float(((arr(s) - arr(p0)) ** 2).mean())
-    light_psnr.append(10 * np.log10(255 ** 2 / mse) if mse > 0 else 99.0)
+    light_psnr.append(loss(arr(s), arr(p0)))
     for an, fn in (("original", lambda q: q), ("50% + JPEG 60", lambda q: jpeg(scaled(q, 0.5), 60))):
         r = guard.detect(fn(s), CARDS, sec=b"\x07" * 32)
         light_ok.append(r["found"] and r["card"] == cid)

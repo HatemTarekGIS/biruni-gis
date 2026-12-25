@@ -15,7 +15,7 @@ from ... import icons
 from ...i18n import tr
 from ...share import columns
 from .. import private_note
-from ...ui_kit import fmt, sources
+from ...ui_kit import fmt, numbers, sources
 from ...ui_kit import tokens as tk
 from ...ui_kit.banner import Banner
 from ...ui_kit.chips import Chip, Segmented
@@ -166,7 +166,7 @@ class DesignerDialog(QDialog):
 #{ROOT} QWidget#SideBody {{ background: {t['panel']}; }}
 #{ROOT} QLineEdit, #{ROOT} QSpinBox, #{ROOT} QDoubleSpinBox, #{ROOT} QPlainTextEdit {{ background: {t['base']}; color: {t['text']};
     border: 1px solid {t['control_border']}; border-radius: 6px; padding: 3px 6px; min-height: 22px; }}
-"""
+""" + numbers.plain_qss("#" + ROOT)
         if self.styleSheet() != qss:
             self.setStyleSheet(qss)
         self._icons(t)
