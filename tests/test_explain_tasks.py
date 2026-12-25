@@ -121,7 +121,7 @@ dlg = ex.show_dialog(ex.history[0])
 from qgis.PyQt.QtWidgets import QPushButton  # noqa: E402
 
 labels = [b.text() for b in dlg.findChildren(QPushButton)]
-check(any("Copy" in t for t in labels) and any(t == ex.action_label("options") for t in labels),
+check(any("Copy" in t for t in labels) and any(t == ex.action_label("settings_net") for t in labels),
       f"the dialog has the fix and copy buttons ({labels})")
 dlg.close()
 check(ex.action_label("native:fixgeometries") and ex.action_label("folder"), "action labels")

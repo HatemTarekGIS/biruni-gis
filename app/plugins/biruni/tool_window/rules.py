@@ -125,6 +125,10 @@ class _Check:
             check = self.x["check"][f.lid] if override else self.x.get("invalid_check")
             if check == Qgis.InvalidGeometryCheck.SkipInvalid:
                 continue
+            if self.x.get("skips_invalid") and not override:
+                self.add("invalid-skipped", INFO, tr("The invalid shapes in \u201c{layer}\u201d will be left out of the "
+                                                     "next run.").format(layer=_name(f.name)), f.param)
+                continue
             values = {"k": _count(bad), "n": _count(checked), "layer": _name(f.name)}
             if whole:
                 text = tr("Invalid shapes in \u201c{layer}\u201d: {k} of {n}. The tool may stop at them.")

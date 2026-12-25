@@ -547,7 +547,7 @@ def open_tool(plugin, alg_id, params):
     keep = getattr(getattr(plugin, "runner", None), "_dialogs", None)
     keep = keep if isinstance(keep, list) else _open
     keep.append(dlg)
-    dlg.finished.connect(lambda *_: keep.remove(dlg) if dlg in keep else None)
+    dlg.destroyed.connect(lambda *_: keep.remove(dlg) if dlg in keep else None)     # not every tool window is a dialog
     dlg.show()
     dlg.raise_()
     return dlg

@@ -139,7 +139,8 @@ CATALOG = {c.id: c for c in [
            "accuracy estimate."),
     _c("activity_report", "Activity Report", "report-analytics", run=lambda p: p.project.activity_report()),
     _c("close", "Close", "square-x", action="mActionCloseProject"),
-    _c("project_props", "Properties", "adjustments-horizontal", action="mActionProjectProperties"),
+    _c("project_props", "Project Settings", "adjustments-horizontal",
+       run=lambda p: _mod("settings_ui").open(p, project=True)),
     # ---- navigate ------------------------------------------------------
     _c("pan", "Pan", "hand-stop", action="mActionPan"),
     _c("zoom_in", "Zoom In", "zoom-in", action="mActionZoomIn"),
@@ -386,7 +387,11 @@ CATALOG = {c.id: c for c in [
     _c("standard_panels", "Standard Panel Layout", "layout-sidebar", run=lambda p: standard_panels(p)),
     _c("full_screen", "Full\nScreen", "maximize", action="mActionToggleFullScreen"),
     _c("map_only", "Map\nOnly", "layout-sidebar", action="mActionToggleMapOnly"),
-    _c("options", "Options", "settings", action="mActionOptions"),
+    _c("options", "Settings", "settings", run=lambda p: _mod("settings_ui").open(p)),
+    _c("settings_net", "Internet and Privacy Settings", "world", run=lambda p: _mod("settings_ui").open(p, "net")),
+    _c("engine_options", "Engine Options (Advanced)", "settings", run=lambda p: _mod("settings_ui").engine_options()),
+    _c("engine_project_props", "Engine Project Properties (Advanced)", "adjustments-horizontal",
+       run=lambda p: _mod("settings_ui").engine_project()),
     _c("plugins", "Plugins", "puzzle", action="mActionManagePlugins"),
     _c("python", "Python\nConsole", "terminal-2", action="mActionShowPythonDialog"),
     _c("shortcuts", "Keyboard Shortcuts", "keyboard", action="mActionConfigureShortcuts"),
@@ -1121,6 +1126,14 @@ class CommandRunner:
         self._menu.popup(QCursor.pos())
 
     def open_algorithm(self, alg_id):
+        from . import tool_window
+
+        if tool_window.enabled():
+            try:
+                if tool_window.open(alg_id) is not None:
+                    return
+            except Exception as e:  # noqa: BLE001 - the engine's own window is always there
+                tool_window.failed("opening", e)
         import processing
 
         dlg = processing.createAlgorithmDialog(alg_id)

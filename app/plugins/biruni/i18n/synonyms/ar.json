@@ -2467,5 +2467,25 @@
  "Trace a Copy": [
   "نسخة من؟",
   "Whose Copy?"
+ ],
+ "Settings": [
+  "الخيارات",
+  "خيارات البرنامج",
+  "أوبشنز",
+  "تفضيلات"
+ ],
+ "Project Settings": [
+  "خصائص المشروع",
+  "وحدات المشروع"
+ ],
+ "Internet and Privacy Settings": [
+  "البروكسي",
+  "الشبكة"
+ ],
+ "Engine Options (Advanced)": [
+  "خيارات QGIS"
+ ],
+ "Engine Project Properties (Advanced)": [
+  "خصائص مشروع QGIS"
  ]
 }

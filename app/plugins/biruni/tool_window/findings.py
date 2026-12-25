@@ -119,6 +119,8 @@ def _side_run(data, host):
 def _context(data, host):
     check = QgsFeatureRequest.InvalidGeometryCheck.GeometrySkipInvalid
     host.for_next_run(lambda context: context.setInvalidGeometryCheck(check))
+    host.skips_invalid = True               # the check then says so in place of the warning, until the run starts
+    host.recheck()
 
 
 def _layer(data, host):
