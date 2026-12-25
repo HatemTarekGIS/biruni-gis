@@ -218,7 +218,7 @@ class OpenDialog(QDialog):
         v.addWidget(drive_ui.named(QLabel(tr("How does the team work together?")), "Section"))
         self.way_drive = QRadioButton(tr("Through Google Drive (recommended): everyone works at any time, even when "
                                          "your computer is off"))
-        self.way_net = QRadioButton(tr("Directly with this computer: instant, and it must stay on"))
+        self.way_net = QRadioButton(tr("Same office network: instant, and this computer must stay on"))
         here = drive_ui.drive_here()
         (self.way_drive if here else self.way_net).setChecked(True)
         v.addWidget(self.way_drive)

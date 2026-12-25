@@ -143,9 +143,9 @@ class LiveShareDock(QDockWidget):
         self.code_hint.setWordWrap(True)
         self.until = QLabel()
         self.until.setObjectName("GpsHint")
-        hint = QLabel(tr("Only layers that are on the map are shared, and only those you chose if you made a choice. "
-                         "Stopping, or closing the project, ends the link for everyone. A few networks block "
-                         "direct links; a viewer on one of them can try another network or Wi-Fi."))
+        hint = QLabel(tr("Only layers that are on the map are shared, and only those you chose if you made a "
+                         "choice. Stopping, or closing the project, ends the link for everyone. A few networks "
+                         "block direct links; send a viewer on one of them a map link instead."))
         hint.setObjectName("GpsHint")
         hint.setWordWrap(True)
         qv.addWidget(self.qr)
@@ -473,12 +473,13 @@ class LiveShareDock(QDockWidget):
             elif t == "viewer":
                 self.state.setText(tr("Someone opened the map."))
             elif t == "p2pfail":
-                self.state.setText(tr("A viewer's network did not allow a direct link. They can try another network "
-                                      "or Wi-Fi."))
+                self.state.setText(tr("A viewer's network did not allow a direct link. Send a map link instead; "
+                                      "it opens on every network."))
             elif t == "full":
                 self.state.setText(tr("Too many viewers at once - a new one was turned away."))
         if self.share.relays_up == 0 and time.monotonic() - self._since > 30:
-            self.state.setText(tr("No relay can be reached. Check this computer's internet connection."))
+            self.state.setText(tr("This computer is not connected to the internet now. Viewers cannot reach the "
+                                  "map until it is."))
 
 
 _DOCK = {}

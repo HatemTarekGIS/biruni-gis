@@ -101,6 +101,21 @@ def _backup(plug, parent):
     common.leave_then(parent, lambda: dialog.open_dialog(plug))
 
 
+def _sharing_buttons():
+    from .. import sharing_ui
+
+    return sharing_ui.ribbon_mode()
+
+
+def _set_sharing_buttons(mode):
+    from .. import sharing_ui
+
+    sharing_ui.set_ribbon_mode(mode)
+    rebuild = getattr(common.plugin(), "rebuild_sharing_ribbon", None)
+    if rebuild is not None:
+        rebuild()
+
+
 def _safety(plug, parent):
     from .. import health
 
@@ -156,6 +171,11 @@ PAGES = (model.Page(PAGE, tr("The office and its data"), "briefcase", rows=(
               words=tr("ribbon; surveyor; student; GIS analyst"), choices=_workspaces,
               store=store.own(_workspace, _set_workspace, "all", key="biruni/workbench"),
               available=lambda: common.plugin() is not None),
+    model.Row("office.sharing_buttons", PAGE, _DATA, model.PC, model.CHOICE, tr("Sharing buttons"),
+              tr("Three doors by who receives, or one button for each tool as before."),
+              words=tr("share; ribbon; doors; old buttons; client; colleagues; phone"),
+              choices=(("doors", tr("Doors")), ("classic", tr("The old buttons"))),
+              store=store.own(_sharing_buttons, _set_sharing_buttons, "doors", key="biruni/sharing/ribbon")),
     model.Row("office.projects_folder", PAGE, _DATA, model.PC, model.FOLDER, tr("Folder for new projects"),
               tr("Where Biruni offers to make the next project."), words=tr("location; projects"),
               store=store.plain(PROJECTS_KEY, model.FOLDER, _default_projects, to=_folder_to_store),

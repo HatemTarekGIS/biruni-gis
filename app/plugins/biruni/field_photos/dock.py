@@ -1194,8 +1194,8 @@ class FieldPhotosDock(QDockWidget):
         cv = hv
         self.mode = QComboBox()
         self.mode.addItem(tr("Phone nearby (same Wi-Fi or the phone's hotspot)"), "local")
-        self.mode.addItem(tr("Phone anywhere - fixed code, nothing to set up (Biruni bridge)"), "bridge")
-        self.mode.addItem(tr("Phone anywhere - my own fixed address (Cloudflare tunnel)"), "own")
+        self.mode.addItem(tr("Phone anywhere (recommended)"), "bridge")
+        self.mode.addItem(tr("Phone anywhere, through my own address (advanced)"), "own")
         mode = s.value(KEY + "mode", "local")
         if mode == "internet":
             mode = "bridge"
@@ -1250,8 +1250,9 @@ class FieldPhotosDock(QDockWidget):
         dirow.addWidget(self.drive_state, 1)
         dirow.addWidget(self.drive_setup_btn, 0, Qt.AlignmentFlag.AlignTop)
         div.addLayout(dirow)
-        self.drive_mode_note = QLabel(tr("Phones can send through Google Drive only with the Biruni bridge. Photos "
-                                         "already in the office's folder are still received."))
+        self.drive_mode_note = QLabel(tr("Phones can send through Google Drive only with «Phone anywhere "
+                                         "(recommended)». Photos already in the office's folder are still "
+                                         "received."))
         self.drive_mode_note.setObjectName("GpsHint")
         self.drive_mode_note.setWordWrap(True)
         div.addWidget(self.drive_mode_note)
@@ -1261,8 +1262,8 @@ class FieldPhotosDock(QDockWidget):
         self.conn_card = conn.parentWidget()
         cv = conn
         self.new_code = QPushButton(tr("Replace QR code"))
-        self.new_code.setToolTip(tr("Makes a new code for the bridge. Phones that scanned the old one can no longer "
-                                    "send to this computer."))
+        self.new_code.setToolTip(tr("Makes a new code. Phones that scanned the old one can no longer send to "
+                                    "this computer."))
         self.new_code.clicked.connect(self._new_code)
         cv.addWidget(self.new_code)
         self.org_relay_btn = QPushButton(tr("My organization's relay server…"))
@@ -2556,7 +2557,7 @@ class FieldPhotosDock(QDockWidget):
         n = len(self._bridge_falls)
         if n > self.BRIDGE_TRIES:
             self._clear_qr()
-            self._status(tr("The bridge stopped ({e}). Press Stop, then «Start receiving photos».").format(e=why))
+            self._status(tr("The connection stopped ({e}). Press Stop, then «Start receiving photos».").format(e=why))
             return
         dead = self.bridge
         QTimer.singleShot(min(60000, self.BRIDGE_WAIT_MS * 2 ** (n - 1)), lambda: self._bridge_again(dead))
@@ -2888,7 +2889,8 @@ class FieldPhotosDock(QDockWidget):
                     self._bridge_ended((self.bridge.log or [str(value)])[-1][-160:])
             if (self._relays_up == 0 and self.bridge is not None and self.bridge.running()
                     and time.monotonic() - self._bridge_since > 30):
-                self._status(tr("No relay can be reached. Check this computer's internet connection."))
+                self._status(tr("This computer is not connected to the internet now. Phones keep what they take "
+                                "and send it later."))
         if self.server is None:
             return
         more = self._take_events(READ_S)
