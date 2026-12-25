@@ -13,6 +13,7 @@ from .i18n import tr
 from .project import project_folder, safe_name
 from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME
+from .safe_text import bar_text
 
 KEY = "biruni/mapsheet/"
 SCALES = [0, 200, 250, 500, 1000, 1250, 2000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000]
@@ -278,7 +279,7 @@ class MapSheetDialog(QDialog):
             QApplication.restoreOverrideCursor()
         if ok:
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-            self.iface.messageBar().pushSuccess(APP_NAME, tr("Map saved: {p}").format(p=path))
+            self.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Map saved: {p}").format(p=path)))
             self.accept()
         else:
             self.iface.messageBar().pushCritical(APP_NAME, tr("The map could not be saved."))

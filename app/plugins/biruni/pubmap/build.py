@@ -14,6 +14,7 @@ import tempfile
 
 from qgis.core import QgsProject, QgsRectangle, QgsVectorLayer
 
+from .. import row_count
 from ..i18n import tr
 from ..mapservice import core as ms
 from ..share.columns import labels_allowed, legend_allowed, published_fields
@@ -107,7 +108,7 @@ def collect(layers, fields, project, say):
     total = 0
     for i, lyr in enumerate(layers):
         say(5 + 45 * i // max(1, len(layers)), lyr.name())
-        total += max(0, lyr.featureCount())
+        total += max(0, row_count.count(lyr))
         if total > MAX_FEATURES:
             raise BuildError(tr("There are too many features for one map (the limit is {n}). Choose fewer layers, or "
                                 "filter them first.").format(n=f"{MAX_FEATURES:,}"))

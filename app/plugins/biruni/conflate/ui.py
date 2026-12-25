@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
 from ..i18n import tr
 from ..version import APP_NAME
 from . import fields, match
+from ..safe_text import bar_text
 
 COLORS = {"pair": "42,157,143,255", "split": "233,196,106,255", "merge": "244,162,97,255"}
 
@@ -240,7 +241,7 @@ class MatchDialog(QDialog):
         if stats.get("skipped"):
             text += " " + tr("{k} empty values of B were skipped.").format(k=stats["skipped"])
         self.summary.setText(text)
-        self.plugin.iface.messageBar().pushMessage(APP_NAME, text, Qgis.MessageLevel.Success, 8)
+        self.plugin.iface.messageBar().pushMessage(APP_NAME, bar_text(text), Qgis.MessageLevel.Success, 8)
         return n
 
 

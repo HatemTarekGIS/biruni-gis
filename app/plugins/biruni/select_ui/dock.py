@@ -4,7 +4,7 @@ import json
 from qgis.core import Qgis, QgsCoordinateTransform, QgsExpression, QgsGeometry, QgsProject, QgsVectorLayer
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
-from .. import selection_sets
+from .. import row_count, selection_sets
 from ..i18n import tr
 from ..ui_kit import fmt, safe, sources
 from ..ui_kit.banner import Banner
@@ -31,6 +31,11 @@ def _fields_of(group):
     for item in group.items:
         out |= _fields_of(item) if isinstance(item, Group) else ({item.field} if item.field else set())
     return out
+
+
+def _count_rows(args, feedback):
+    """The layer's features counted in the task, for a layer whose own count cannot be trusted."""
+    return {"rows": args["snap"].rows(feedback)}
 
 
 class SelectDock(KitDock):
@@ -290,7 +295,7 @@ class SelectDock(KitDock):
         geo = [(k, n) for k, n, g in self._layers if g]
         ref_selected, ref_name = 0, self._name_of(sp.reference)
         tl = safe.layer(sp.target)
-        total = tl.featureCount() if tl is not None else 0
+        total = row_count.shown(tl) if tl is not None else 0
         sel = tl.selectedFeatureCount() if tl is not None else 0
         tl = None
         rl = safe.layer(sp.reference)
@@ -304,8 +309,8 @@ class SelectDock(KitDock):
             "ref_selected": ref_selected, "ref_name": ref_name, "in_view": sp.in_view, "no_geometry": no_geo,
             "target_count": total if sp.target else None})
         self.data_tab.set_layers([(k, n) for k, n, _g in self._layers], sp.target)
-        self.set_header(title=tr("Select"), subtitle=f"{self._name_of(sp.target)} · {tr('{n} features').format(n=fmt.count(total))}"
-                        if sp.target else "")
+        self.set_header(title=tr("Select"), subtitle="" if not sp.target else self._name_of(sp.target) if total is None
+                        else f"{self._name_of(sp.target)} · {tr('{n} features').format(n=fmt.count(total))}")
         self.after.set_selection(sel)
         self.after.layer_default = self._name_of(sp.target)
         self._refresh_saved()
@@ -432,7 +437,7 @@ class SelectDock(KitDock):
         if lyr is None:
             self._refresh_layers()
             return
-        total = lyr.featureCount()
+        total = row_count.shown(lyr)
         expr = self._data_expression()
         loc = self._location_active()
         view = self._view_for(lyr) if self.show_map.isChecked() and self.isVisible() else None
@@ -442,6 +447,14 @@ class SelectDock(KitDock):
         self._counted_ref = None
         if not expr and not loc:
             self._jobs.cancel()
+            if total is None:       # only reading says it: in a task
+                self.preview.clear()
+                self._ids, self._fresh = None, False
+                self._watch([sp.target])
+                self.count.set_counting()
+                self._jobs.submit(_count_rows, {"snap": snap}, (sp.target,))
+                self._select_state()
+                return
             self.preview.clear()
             self._ids, self._fresh = None, False
             self.count.set_result(total, total)
@@ -499,6 +512,12 @@ class SelectDock(KitDock):
 
     def _on_counted(self, _gen, result):
         if self._closed or not isinstance(result, dict):
+            return
+        if "rows" in result:
+            if result["rows"] >= 0:
+                self._last = (result["rows"], result["rows"])
+                self.count.set_result(*self._last)
+            self._select_state()
             return
         n, total = result["n"], result["total"]
         if total < n:

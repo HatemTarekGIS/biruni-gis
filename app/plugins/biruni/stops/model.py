@@ -25,6 +25,7 @@ from qgis.PyQt.QtGui import QImage
 
 from ..i18n import tr
 from ..safe_write import write_small
+from ..safe_text import bar_text
 
 PROJECT, USER = "project", "user"
 SCOPES = (PROJECT, USER)
@@ -562,7 +563,7 @@ class StopsStore(QObject):
             return
         self._said.add(kind)
         try:
-            self.iface.messageBar().pushWarning(tr("Saved Views"), text)
+            self.iface.messageBar().pushWarning(tr("Saved Views"), bar_text(text))
         except (AttributeError, RuntimeError):
             pass
 

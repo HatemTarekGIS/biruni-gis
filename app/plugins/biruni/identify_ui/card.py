@@ -14,6 +14,7 @@ from ..ui_kit.draw import Themed, focus_ring, hairline, smooth
 from ..ui_kit.flow import FlowLayout
 from ..ui_kit.section import Section
 from .textview import FieldRow, WrapText
+from ..safe_text import shown as safe_shown
 
 TILE = 56
 THUMB = 48
@@ -41,7 +42,7 @@ class PhotoTile(Themed, QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         name = path.replace("\\", "/").rsplit("/", 1)[-1]
-        self.setToolTip(name)
+        self.setToolTip(safe_shown(name))
         self.setAccessibleName(f"{tr('Photos')}: {name}")
 
     def set_image(self, image):

@@ -29,6 +29,7 @@ from ..i18n import is_rtl, tr
 from ..search_text import matches
 from . import capture_library
 from .capture_ui import (CardFrame, Chip, EmptyState, FlowGrid, IconBadge, MoreButton, SearchBox, lri, qss, tokens)
+from ..safe_text import shown as safe_shown
 
 CARD_SIZE = (260, 168)
 
@@ -408,7 +409,7 @@ class TemplateCard(CardFrame):
         super().__init__(parent)
         self.entry = entry
         self.setFixedSize(*CARD_SIZE)
-        self.setToolTip(entry["title"])
+        self.setToolTip(safe_shown(entry["title"]))
         top = QHBoxLayout()
         self.badge = IconBadge(entry["meta"].get("icon") or "template", 36)
         top.addWidget(self.badge)
@@ -421,7 +422,7 @@ class TemplateCard(CardFrame):
             self.more = MoreButton()
             top.addWidget(self.more)
         self.body.addLayout(top)
-        self.title = QLabel(entry["title"])
+        self.title = QLabel(safe_shown(entry["title"]))
         self.title.setObjectName("Title")
         self.title.setWordWrap(True)
         self.body.addWidget(self.title)
@@ -447,7 +448,7 @@ class _Section(QWidget):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(8)
         row = QHBoxLayout()
-        self.title = QLabel(title)
+        self.title = QLabel(safe_shown(title))
         self.title.setObjectName("Title")
         self.count = QLabel("")
         self.count.setObjectName("Hint")
@@ -643,10 +644,10 @@ class TemplateGallery(QWidget):
         self.use_btn.setEnabled(True)
         self.edit_btn.setEnabled(True)
         self.d_badge.setName(e["meta"].get("icon") or "template")
-        self.d_title.setText(e["title"])
+        self.d_title.setText(safe_shown(e["title"]))
         text, _kind = _source_chip(e)
         self.d_sub.setText(text + "  ·  " + lri(f"{e['id']}@{e['rev']}") if e["source"] != "builtin" else text)
-        self.d_desc.setText(e["meta"].get("desc", ""))
+        self.d_desc.setText(safe_shown(e["meta"].get("desc", "")))
         self.d_desc.setVisible(bool(e["meta"].get("desc")))
         self.d_features.setText("")
         self.edit_btn.setText(tr("Customise a copy") if e["builtin"] else tr("Edit"))

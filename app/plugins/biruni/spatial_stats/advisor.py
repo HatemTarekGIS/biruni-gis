@@ -7,6 +7,7 @@ Only tools that are registered at runtime are offered (questions() keeps the ful
 filters it). Nothing is computed at import time."""
 import math
 
+from .. import row_count
 from .common import say
 
 # Each question: id, the words (ar/en), tools in the order they are suggested, and what it needs:
@@ -315,7 +316,9 @@ def inspect(layer, field=None, question_id=None, field2=None):
     if layer is None or not isinstance(layer, QgsVectorLayer) or not layer.isValid():
         return [(STOP, say({"ar": "اختر طبقة متجهة (نقاط أو مضلعات).", "en": "Choose a vector layer (points or "
                                                                           "polygons)."}, lang))]
-    n = layer.featureCount()
+    n = row_count.shown(layer)
+    if n is None:                       # read no further than the check itself reads
+        n = row_count.exact(layer, limit=MAX_READ + 1)
     kind = _geometry_kind(layer)
     need = q["geometry"] if q else "any"
     words = {"point": {"ar": "نقاط", "en": "points"}, "polygon": {"ar": "مضلعات", "en": "polygons"},
@@ -348,7 +351,7 @@ def inspect(layer, field=None, question_id=None, field2=None):
     elif n < warn_n:
         out.append((WARN, _few_words(question_id, n, kind_w, warn_n, lang)))
     else:
-        out.append((OK, say({"ar": "{n} {k}: عدد كافٍ.", "en": "{n} {k}: enough to work with."}, lang, n=n,
+        out.append((OK, say({"ar": "{n} {k}: عدد كافٍ.", "en": "{n} {k}: enough to work with."}, lang, n=n if n <= MAX_READ else f"{MAX_READ}+",
                             k=kind_w)))
     # coordinate system
     crs = layer.crs()

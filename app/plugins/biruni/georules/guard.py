@@ -14,6 +14,7 @@ from ..i18n import tr
 from ..version import APP_NAME
 from ..ui_kit import safe
 from . import core
+from ..safe_text import bar_text
 
 SKIP = "biruni/georules_skip_once"
 
@@ -221,7 +222,7 @@ class Guard(QObject):
         head = (tr("«{l}» was not saved: {n} of its edits break its rules.") if stopped else
                 tr("«{l}» was saved, with {n} warnings of its rules.")).format(l=lyr.name(), n=len(found))
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, head + " " + "; ".join(lines))
+        item = bar.createMessage(APP_NAME, bar_text(head + " " + "; ".join(lines)))
         action = _Button(self, lyr.id(), found, item)
         show = QPushButton(tr("Show them"))
         show.clicked.connect(action.on_show)
@@ -245,8 +246,8 @@ class Guard(QObject):
         if self.iface is not None:
             self.iface.messageBar().clearWidgets()
             if ok:
-                self.iface.messageBar().pushMessage(APP_NAME, tr("«{l}» saved, its rules broken on purpose.").format(
-                    l=lyr.name()), Qgis.MessageLevel.Warning, 8)
+                self.iface.messageBar().pushMessage(APP_NAME, bar_text(tr("«{l}» saved, its rules broken on purpose.").format(
+                    l=lyr.name())), Qgis.MessageLevel.Warning, 8)
         return ok
 
 

@@ -12,6 +12,7 @@ from ..project import safe_name
 from ..theme import TOKENS
 from ..version import APP_NAME
 from .widgets import ColumnsWarning, LayerColumns, PathEdit, default_path, exports_dir, project_name
+from ..safe_text import bar_text
 
 
 class _ShareDialog(QDialog):
@@ -131,7 +132,7 @@ class WebMapDialog(_ShareDialog):
         self._say_notes()
         self._log("web_map", os.path.basename(path), len(layers), path)
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-        self.iface.messageBar().pushSuccess(APP_NAME, tr("Web map saved: {p}").format(p=path))
+        self.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Web map saved: {p}").format(p=path)))
         self.accept()
 
 
@@ -235,6 +236,6 @@ class KmzDialog(_ShareDialog):
         self._say_notes()
         self._log("kmz", os.path.basename(path), total, path)
         self.iface.messageBar().pushSuccess(
-            APP_NAME, tr("{n} features exported to {p}").format(n=total, p=path))
+            APP_NAME, bar_text(tr("{n} features exported to {p}").format(n=total, p=path)))
         QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
         self.accept()

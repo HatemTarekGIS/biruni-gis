@@ -19,6 +19,7 @@ from ..ui_kit.dialogs import only_primary
 from ..version import APP_NAME
 from ..widgets import card, hint, panel_qss, rtl_labels, title
 from . import core, ui
+from ..safe_text import bar_text
 
 
 class _ScanTask(QgsTask):
@@ -427,7 +428,7 @@ class CadImportDialog(QDialog):
         msg = tr("Imported {n} layer(s) into «{f}».").format(
             n=len(result.get("LAYERS", [])), f=os.path.basename(out_path))
         if self.plugin is not None and hasattr(self.plugin, "iface"):
-            self.plugin.iface.messageBar().pushSuccess(APP_NAME, msg)
+            self.plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(msg))
         if result.get("NOTES"):
             QMessageBox.information(self, APP_NAME, "\n\n".join(result["NOTES"]))
         self.accept()
@@ -574,6 +575,6 @@ class SaveDxfDialog(QDialog):
         self.saved_path = path
         if self.plugin is not None and hasattr(self.plugin, "iface"):
             self.plugin.iface.messageBar().pushSuccess(
-                APP_NAME, tr("Saved «{f}» as DXF ({n} layer(s), Arabic text kept).").format(
-                    f=os.path.basename(path), n=len(layers)))
+                APP_NAME, bar_text(tr("Saved «{f}» as DXF ({n} layer(s), Arabic text kept).").format(
+                    f=os.path.basename(path), n=len(layers))))
         self.accept()

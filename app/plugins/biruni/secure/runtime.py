@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
+from ..safe_text import bar_text
 
 PROP = "biruni/secure"
 _sessions = {}  # normalised path -> {"session", "layers": {layer id: MountedLayer}, "indicators": [...]}
@@ -247,7 +248,7 @@ def _keep_on_screen(plugin, text, button="", action=None):
     from qgis.PyQt.QtWidgets import QPushButton
 
     bar = plugin.iface.messageBar()
-    item = bar.createMessage(tr("Locked database"), text)
+    item = bar.createMessage(tr("Locked database"), bar_text(text))
     if action is not None:
         b = QPushButton(button)
         b.clicked.connect(lambda *_: action())

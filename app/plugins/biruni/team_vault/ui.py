@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogB
 from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
 from . import core, net
+from ..safe_text import shown as safe_shown
 
 
 def human(n):
@@ -515,9 +516,9 @@ class VaultDialog(QDialog):
         if s is None:
             QMessageBox.information(self, self.windowTitle(), tr("Choose a snapshot first."))
             return
-        if QMessageBox.question(self, tr("Remove Snapshot"), tr("Remove the snapshot «{}»? Its shards are deleted from "
+        if QMessageBox.question(self, tr("Remove Snapshot"), safe_shown(tr("Remove the snapshot «{}»? Its shards are deleted from "
                                                                 "the team unless a later snapshot still needs them.")
-                                .format(s.get("label") or s["id"][:8])) != QMessageBox.StandardButton.Yes:
+                                .format(s.get("label") or s["id"][:8]))) != QMessageBox.StandardButton.Yes:
             return
         from . import remove
 

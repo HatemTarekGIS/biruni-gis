@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBo
 from ..i18n import language_info, tr
 from . import view_history
 from .model import PROJECT, USER, format_scale, set_setting, setting, store_for
+from ..safe_text import bar_text
 
 APP = "Biruni GIS"
 
@@ -22,7 +23,7 @@ def _bar(plugin):
 
 def _info(plugin, text, level=None, duration=4):
     try:
-        _bar(plugin).pushMessage(tr("Saved Views"), text, level if level is not None else Qgis.MessageLevel.Info,
+        _bar(plugin).pushMessage(tr("Saved Views"), bar_text(text), level if level is not None else Qgis.MessageLevel.Info,
                                  duration)
     except (AttributeError, TypeError):
         pass

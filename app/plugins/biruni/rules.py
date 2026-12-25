@@ -19,6 +19,8 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialo
 from .i18n import tr
 from .ui_kit.dialogs import run_dialog
 from .version import APP_NAME
+from .safe_text import bar_text
+from .safe_text import shown as safe_shown
 
 # automatic values: key -> (label, expression template, apply on every edit)
 AUTO = {
@@ -331,7 +333,7 @@ class RulesDialog(QDialog):
         for r, fld in enumerate(layer.fields()):
             rule = rules.get(fld.name(), FieldRule())
             name = QLabel(f"  {fld.displayName()}  ")
-            name.setToolTip(f"{fld.name()} · {fld.typeName()}")
+            name.setToolTip(safe_shown(f"{fld.name()} · {fld.typeName()}"))
             req, uni = self._center_check(rule.required), self._center_check(rule.unique)
             vals = QLineEdit(", ".join(rule.values))
             mn = QLineEdit(num_text(rule.minimum))
@@ -418,9 +420,9 @@ class RulesDialog(QDialog):
             fids = sorted({b[0] for b in bad})
             msg += " " + tr("{n} existing features break them - they are selected.").format(n=len(fids))
             self.layer.selectByIds(fids)
-            self.plugin.iface.messageBar().pushWarning(APP_NAME, msg)
+            self.plugin.iface.messageBar().pushWarning(APP_NAME, bar_text(msg))
         else:
-            self.plugin.iface.messageBar().pushSuccess(APP_NAME, msg)
+            self.plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(msg))
         self.accept()
 
 

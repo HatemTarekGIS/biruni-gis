@@ -26,6 +26,7 @@ from .edit_journal import _field_dict, _field_from
 from .i18n import tr
 from .safe_files import sqlite_uri
 from .version import APP_NAME
+from .safe_text import bar_text
 
 SETTING = "biruni/column-keep/on"
 VERSION = 1
@@ -879,7 +880,7 @@ class ColumnKeep(QObject):
         if self.iface is None:
             return
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, text)
+        item = bar.createMessage(APP_NAME, bar_text(text))
         relay = self.relays.get(lyr.id())
         if buttons and relay is not None:
             for label, slot in ((tr("Bring it back"), relay.back), (tr("Delete the copy"), relay.forget)):
@@ -901,11 +902,11 @@ class ColumnKeep(QObject):
         except RuntimeError as e:
             self.said.append(("refused", lyr.id()))
             if self.iface is not None:
-                self.iface.messageBar().pushWarning(APP_NAME, str(e))
+                self.iface.messageBar().pushWarning(APP_NAME, bar_text(str(e)))
             return
         self.said.append(("back", lyr.id()))
         if self.iface is not None:
-            self.iface.messageBar().pushSuccess(APP_NAME, message_back(rep, lyr.name()))
+            self.iface.messageBar().pushSuccess(APP_NAME, bar_text(message_back(rep, lyr.name())))
 
     def forget(self, lyr):
         path = self.last.pop(lyr.id(), None)

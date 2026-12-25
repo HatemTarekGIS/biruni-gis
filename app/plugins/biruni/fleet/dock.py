@@ -26,6 +26,8 @@ from .visits import day_visits
 from .appearance import Part as LookPart, chip_icon          # [fleet look]
 from .layer import COLORS, VehicleLayer, to_map_crs
 from .model import FleetModel
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 RANK = {"moving": 0, "stopped": 1, "parked": 2, "silent": 3, "off_shift": 4, None: 5}
@@ -901,7 +903,7 @@ class FleetDock(QDockWidget):
                     f = it.font()
                     f.setBold(True)
                     it.setFont(f)
-                it.setToolTip(a["name"])
+                it.setToolTip(safe_shown(a["name"]))
                 t.setItem(i, c, it)
         t.resizeRowsToContents()
         n = len(self.model.open_alerts())
@@ -936,7 +938,7 @@ class FleetDock(QDockWidget):
         if bar is None or not alert_list:
             return
         text = alert_text(alert_list[0]) if len(alert_list) == 1 else tr("{n} new vehicle alerts.").format(n=len(alert_list))
-        bar.pushWarning(tr("Vehicles"), text)
+        bar.pushWarning(tr("Vehicles"), bar_text(text))
 
     def _flush_pops(self):
         pops, self._pops = self._pops, []
@@ -1091,7 +1093,7 @@ class FleetDock(QDockWidget):
         if why is None:
             return False
         if why:
-            self.iface.messageBar().pushWarning(tr("Vehicle tracking"), why)
+            self.iface.messageBar().pushWarning(tr("Vehicle tracking"), bar_text(why))
             self._show_state()
             return False
         self.attach()
@@ -1110,7 +1112,7 @@ class FleetDock(QDockWidget):
         try:
             start.set_flag(fp, False)
         except (OSError, ValueError) as e:
-            self.iface.messageBar().pushWarning(tr("Vehicle tracking"), tr("It could not be done: {e}").format(e=e))
+            self.iface.messageBar().pushWarning(tr("Vehicle tracking"), bar_text(tr("It could not be done: {e}").format(e=e)))
             return False
         self.model.veh_flag = False
         self._show_state()
@@ -1187,7 +1189,7 @@ class FleetDock(QDockWidget):
     def _say(self, text):
         bar = getattr(self.iface, "messageBar", lambda: None)()
         if bar is not None:
-            bar.pushWarning(tr("Vehicles"), text)
+            bar.pushWarning(tr("Vehicles"), bar_text(text))
 
     def export_excel(self, path=None):
         """The day's workbook (the day of the Trips tab). Returns the path, or None."""
@@ -1223,7 +1225,7 @@ class FleetDock(QDockWidget):
             QApplication.restoreOverrideCursor()
         bar = getattr(self.iface, "messageBar", lambda: None)()
         if bar is not None:
-            bar.pushSuccess(tr("Vehicles"), tr("The report was saved: {path}").format(path=path))
+            bar.pushSuccess(tr("Vehicles"), bar_text(tr("The report was saved: {path}").format(path=path)))
         return path
 
     # ---- closing

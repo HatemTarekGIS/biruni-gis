@@ -29,6 +29,8 @@ from .catalog import Entry, search_words, walk
 from .kinds import DATA_KINDS, file_kind, icon_name, tint
 from .usage import layer_path, layers_of, norm
 from .worker import LOW, NORMAL, URGENT, Worker
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 ENTRY_ROLE = Qt.ItemDataRole.UserRole + 41
 URI_MIME = "application/x-vnd.qgis.qgis.uri"
@@ -1929,8 +1931,8 @@ class VaultDock(QDockWidget):
 
     def seal(self, e, ask=True, done=None):
         if ask and QMessageBox.question(
-                self, tr("Seal"), tr("Seal «{name}»? A seal file and a QR code are written beside it, so anyone can "
-                                     "check later that the file was not changed.").format(name=e.title)) \
+                self, tr("Seal"), safe_shown(tr("Seal «{name}»? A seal file and a QR code are written beside it, so anyone can "
+                                     "check later that the file was not changed.").format(name=e.title))) \
                 != QMessageBox.StandardButton.Yes:
             return
         from ..seal.core import seal_file
@@ -2002,8 +2004,8 @@ class VaultDock(QDockWidget):
 
         yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
         if ask and QMessageBox.question(
-                self, tr("Delete"), tr("Move «{name}» to the Recycle Bin? ({n} files)").format(
-                    name=e.title, n=len(parts)) + "\n\n" + names(parts), yes | no, no) != yes:
+                self, tr("Delete"), safe_shown(tr("Move «{name}» to the Recycle Bin? ({n} files)").format(
+                    name=e.title, n=len(parts)) + "\n\n" + names(parts)), yes | no, no) != yes:
             return None
         try:
             try:
@@ -2245,7 +2247,7 @@ class VaultDock(QDockWidget):
         try:
             from qgis.core import Qgis
 
-            bar.pushMessage(tr("Project Catalog"), text, Qgis.MessageLevel.Warning if warn else Qgis.MessageLevel.Info, 5)
+            bar.pushMessage(tr("Project Catalog"), bar_text(text), Qgis.MessageLevel.Warning if warn else Qgis.MessageLevel.Info, 5)
         except Exception:  # noqa: BLE001
             pass
 

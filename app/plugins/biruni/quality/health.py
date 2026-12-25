@@ -19,6 +19,7 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QMetaType
 
 from ..algorithms.base import polygonal
+from .. import row_count
 from ..i18n import tr
 from . import topology as topo
 
@@ -217,7 +218,8 @@ def scan_layer(layer, project, feedback=None, start=0.0, span=100.0):
 
 def _scan_features(layer, project, feedback, start, span):
     issues = []
-    total = layer.featureCount()
+    guess = layer.featureCount()          # only for the progress bar: what is read is counted below
+    total, more = 0, False
     fields = layer.fields()
     has_geom = layer.isSpatial()
     gtype = layer.geometryType() if has_geom else None
@@ -235,15 +237,18 @@ def _scan_features(layer, project, feedback, start, span):
     extent.setNull()
 
     req = QgsFeatureRequest()
-    if total > MAX_FEATURES:
-        req.setLimit(MAX_FEATURES)
+    req.setLimit(MAX_FEATURES + 1)
     if not has_geom:
         req.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
     for i, f in enumerate(layer.getFeatures(req)):
+        if i >= MAX_FEATURES:
+            more = True
+            break
+        total = i + 1
         if feedback is not None and i % 1000 == 0:
             if feedback.isCanceled():
                 return issues
-            feedback.setProgress(start + span * 0.8 * i / max(min(total, MAX_FEATURES), 1))
+            feedback.setProgress(start + span * 0.8 * i / max(min(guess, MAX_FEATURES), 1))
         attrs = f.attributes()
         for k, v in enumerate(attrs):
             if not filled[k] and v is not None and not (isinstance(v, str) and not v.strip()) \
@@ -338,7 +343,7 @@ def _scan_features(layer, project, feedback, start, span):
     empty_fields = [fields.at(k).name() for k in range(fields.count()) if not filled[k]]
     if empty_fields and total:
         issues.append(Issue("info", layer, "empty_fields", len(empty_fields), fields=", ".join(empty_fields)))
-    if total > MAX_FEATURES:
+    if more:
         issues.append(Issue("info", layer, "sampled", MAX_FEATURES))
     return issues
 

@@ -15,6 +15,7 @@ from qgis.PyQt.QtWidgets import QInputDialog, QMessageBox
 
 from .i18n import tr
 from .version import APP_NAME
+from .safe_text import bar_text
 
 SETS_PROP = "biruni/selection_sets"
 HISTORY_SIZE = 20
@@ -251,7 +252,7 @@ def save_selection(plugin):
                 != QMessageBox.StandardButton.Yes:
             return
     save_set(layer, name)
-    plugin.iface.messageBar().pushSuccess(APP_NAME, tr("Selection saved: {s}").format(s=name.strip()))
+    plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("Selection saved: {s}").format(s=name.strip())))
 
 
 def fill_menu(plugin, menu):

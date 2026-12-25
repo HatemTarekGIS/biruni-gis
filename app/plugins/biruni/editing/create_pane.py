@@ -17,6 +17,8 @@ from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
 from . import construct
 from . import templates as tpl
+from ..safe_text import bar_text
+from ..safe_text import shown as safe_shown
 
 KEY = "biruni/editing/create/"
 _PANES = {}
@@ -473,7 +475,7 @@ class CreateFeaturesPane(QDockWidget):
             self._show_options(None)
             return
         lyr, t = cur
-        self.tools_title.setText(tr("Draw “{t}” in {l}").format(t=t.name, l=lyr.name()))
+        self.tools_title.setText(safe_shown(tr("Draw “{t}” in {l}").format(t=t.name, l=lyr.name())))
         for n, (tid, label, icon) in enumerate(construct.tools_for(construct.geometry_kind(lyr))):
             b = QToolButton()
             b.setObjectName("Flat")
@@ -532,13 +534,13 @@ class CreateFeaturesPane(QDockWidget):
     def _say(self, text):
         bar = getattr(self.iface, "messageBar", None)
         if bar is not None:
-            bar().pushInfo(tr("Create Features"), text)
+            bar().pushInfo(tr("Create Features"), bar_text(text))
 
     def _created(self, layer, fids):
         bar = getattr(self.iface, "messageBar", None)
         if bar is not None and len(fids) > 1:
-            bar().pushSuccess(tr("Create Features"), tr("{n} features added to {l}.").format(n=len(fids),
-                                                                                             l=layer.name()))
+            bar().pushSuccess(tr("Create Features"), bar_text(tr("{n} features added to {l}.").format(n=len(fids),
+                                                                                             l=layer.name())))
 
     # -- template actions --
     def _layer_for_action(self):
@@ -570,8 +572,8 @@ class CreateFeaturesPane(QDockWidget):
         self.refresh()
         bar = getattr(self.iface, "messageBar", None)
         if bar is not None:
-            bar().pushInfo(tr("Create Features"), tr("{n} templates made from the symbology of {l}.").format(
-                n=len(new), l=lyr.name()))
+            bar().pushInfo(tr("Create Features"), bar_text(tr("{n} templates made from the symbology of {l}.").format(
+                n=len(new), l=lyr.name())))
 
     def edit_template(self):
         cur = self.current()

@@ -36,6 +36,7 @@ from qgis.PyQt.QtGui import QPixmap
 from qgis.PyQt.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from ..i18n import tr
+from ..safe_text import bar_text
 
 BASE_URL = "https://preview.invalid/p/"
 MAGIC = b"BPV1"
@@ -71,7 +72,7 @@ def _tell_no_sandbox():
         from qgis.utils import iface
 
         if iface is not None:
-            iface.messageBar().pushWarning("Biruni", text)
+            iface.messageBar().pushWarning("Biruni", bar_text(text))
     except Exception:  # noqa: BLE001 - no window (a test, a batch run): the log line is enough
         pass
 

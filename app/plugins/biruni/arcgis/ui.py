@@ -15,6 +15,7 @@ from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from .reader import ARCGIS_EXTENSIONS, ArcGISError, list_maps, open_arcgis_file
+from ..safe_text import bar_text
 
 _LAST_DIR = "biruni/arcgis-last-dir"
 
@@ -139,10 +140,10 @@ def open_path(plugin, path, maps=None):
         finally:
             QApplication.restoreOverrideCursor()
     except ArcGISError as e:
-        plugin.iface.messageBar().pushWarning(APP_NAME, str(e))
+        plugin.iface.messageBar().pushWarning(APP_NAME, bar_text(str(e)))
         return None
     except (OSError, ValueError) as e:
-        plugin.iface.messageBar().pushWarning(APP_NAME, tr("Could not read {p}").format(p=path) + f": {e}")
+        plugin.iface.messageBar().pushWarning(APP_NAME, bar_text(tr("Could not read {p}").format(p=path) + f": {e}"))
         return None
 
     canvas = plugin.iface.mapCanvas()
@@ -163,8 +164,8 @@ def open_path(plugin, path, maps=None):
     if report.skipped or report.warnings:
         run_dialog(ResultDialog(mw, report, plugin=plugin))
     else:
-        plugin.iface.messageBar().pushSuccess(APP_NAME, tr("{n} layers were added from {file}.").format(
-            n=len(report.added), file=os.path.basename(path)) + _layouts_note(report))
+        plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(tr("{n} layers were added from {file}.").format(
+            n=len(report.added), file=os.path.basename(path)) + _layouts_note(report)))
     return report
 
 

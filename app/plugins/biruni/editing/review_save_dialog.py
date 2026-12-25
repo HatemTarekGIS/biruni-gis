@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayo
 from ..i18n import tr
 from ..version import APP_NAME
 from . import review_save as rs
+from ..safe_text import bar_text
 
 ROLE = Qt.ItemDataRole.UserRole
 
@@ -175,5 +176,5 @@ class ReviewDialog(QDialog):
             text = tr("{s} changes saved.").format(s=saved)
             if left:
                 text += " " + tr("{n} changes are still unsaved edits.").format(n=left)
-            self.iface.messageBar().pushSuccess(APP_NAME, text)
+            self.iface.messageBar().pushSuccess(APP_NAME, bar_text(text))
         self.accept()

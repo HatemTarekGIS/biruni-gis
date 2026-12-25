@@ -23,6 +23,7 @@ from qgis.PyQt.QtXml import QDomDocument
 
 from .i18n import tr
 from .version import APP_NAME
+from .safe_text import bar_text
 
 HELD = "biruni/held-actions"                 # the layer's property: what was taken out, as JSON
 ALLOWED = "biruni/allowed-commands"          # <key>/<fingerprint> = the layer it was allowed for
@@ -382,7 +383,7 @@ class Gate(QObject):
         names = html.escape(", ".join(lyr.name() for lyr in layers[:3]))
         bar = self.iface.messageBar().createMessage(
             tr("Commands held back"),
-            tr("{0} commands that can start programs came with these layers and do not run: {1}").format(count, names))
+            bar_text(tr("{0} commands that can start programs came with these layers and do not run: {1}").format(count, names)))
         show = QPushButton(tr("Show"))
         show.clicked.connect(self.show_dialog)
         bar.layout().addWidget(show)

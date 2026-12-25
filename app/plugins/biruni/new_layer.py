@@ -12,6 +12,7 @@ from . import create_layers, crs_ui, icons
 from .charter import model as charter_model
 from .i18n import tr
 from .project import safe_name
+from .safe_text import bar_text
 
 SHAPES = (("Point", "Points"), ("MultiLineString", "Lines"), ("MultiPolygon", "Polygons"))
 PLACES = ("project", "gpkg", "shp", "temp")
@@ -291,7 +292,7 @@ def open_ui(plugin, where=""):
     dlg = NewLayerDialog(plugin, where, plugin.iface.mainWindow())
     if dlg.exec() and dlg.created is not None:
         plugin.iface.setActiveLayer(dlg.created)
-        plugin.iface.messageBar().pushSuccess("Biruni", tr("The layer «{n}» is ready: start editing to draw in it.").format(
-            n=dlg.created.name()))
+        plugin.iface.messageBar().pushSuccess("Biruni", bar_text(tr("The layer «{n}» is ready: start editing to draw in it.").format(
+            n=dlg.created.name())))
     dlg.deleteLater()
     return dlg.created

@@ -12,6 +12,7 @@ from ..i18n import tr
 from ..ui_kit.dialogs import run_dialog
 from ..version import APP_NAME
 from .writer import WriteError, needs_copy, write_aprx, write_lyrx, write_mapx
+from ..safe_text import bar_text
 
 _LAST_DIR = "biruni/arcgis-export-dir"
 
@@ -103,17 +104,17 @@ def _run(plugin, title, fn, *args, **kwargs):
     try:
         report = fn(*args, **kwargs)
     except WriteError as e:
-        plugin.iface.messageBar().pushWarning(APP_NAME, str(e))
+        plugin.iface.messageBar().pushWarning(APP_NAME, bar_text(str(e)))
         return None
     except (OSError, ValueError) as e:
-        plugin.iface.messageBar().pushWarning(APP_NAME, tr("Could not save the file") + f": {e}")
+        plugin.iface.messageBar().pushWarning(APP_NAME, bar_text(tr("Could not save the file") + f": {e}"))
         return None
     finally:
         QApplication.restoreOverrideCursor()
     if report.skipped or report.warnings or report.copied:
         run_dialog(ExportResultDialog(plugin.iface.mainWindow(), report, title))
     else:
-        plugin.iface.messageBar().pushSuccess(APP_NAME, _summary(report))
+        plugin.iface.messageBar().pushSuccess(APP_NAME, bar_text(_summary(report)))
     return report
 
 

@@ -49,6 +49,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from .i18n import tr
 from .version import APP_NAME
+from .safe_text import bar_text
 
 MINUTES_KEY = "biruni/autosave/minutes"
 REMINDER_KEY = "biruni/autosave/edit-reminder-minutes"
@@ -633,8 +634,8 @@ class AutoSaver(QObject):
             return
         bar = self.iface.messageBar()
         names = ", ".join(lyr.name() for lyr in layers[:3]) + ("…" if len(layers) > 3 else "")
-        item = bar.createMessage(APP_NAME, tr("Edits in {names} have not been saved for {n} minutes.").format(
-            names=names, n=reminder_minutes()))
+        item = bar.createMessage(APP_NAME, bar_text(tr("Edits in {names} have not been saved for {n} minutes.").format(
+            names=names, n=reminder_minutes())))
         btn = QPushButton(tr("Save edits"))
 
         def save():
@@ -702,7 +703,7 @@ class AutoSaver(QObject):
                             "({a} new, {c} changed, {d} deleted features). Restore them?").format(
                 n=n, a=added, c=changed, d=deleted))
         bar = self.iface.messageBar()
-        item = bar.createMessage(APP_NAME, " ".join(parts))
+        item = bar.createMessage(APP_NAME, bar_text(" ".join(parts)))
         yes = QPushButton(tr("Restore"))
         more = QPushButton(tr("Show details"))
         no = QPushButton(tr("Discard"))
@@ -762,14 +763,14 @@ class AutoSaver(QObject):
         if self.iface is not None:
             bar = self.iface.messageBar()
             if not report["kept"]:
-                bar.pushSuccess(APP_NAME, tr("Unsaved edits restored - check them, then save the layers.") + "\n" +
-                                ej.report_text(report))
+                bar.pushSuccess(APP_NAME, bar_text(tr("Unsaved edits restored - check them, then save the layers.") + "\n" +
+                                ej.report_text(report)))
             else:
                 head = (tr("Some unsaved edits could not be restored.") if report["done"]
                         else tr("No unsaved edits could be restored."))
-                bar.pushMessage(APP_NAME, head + " " + tr(
+                bar.pushMessage(APP_NAME, bar_text(head + " " + tr(
                     "They are kept in {path} and offered again when the project is opened.").format(path=jpath) +
-                    "\n" + ej.report_text(report), Qgis.MessageLevel.Warning, 0)
+                    "\n" + ej.report_text(report)), Qgis.MessageLevel.Warning, 0)
         return report
 
     def _nothing_unsaved(self, prj):
@@ -781,9 +782,9 @@ class AutoSaver(QObject):
         names = [lyr.name() for lyr in pending_edits(prj)]
         names += [n for n in temporary_with_features(prj) if n not in names]
         if names and self.iface is not None:
-            self.iface.messageBar().pushWarning(APP_NAME, tr(
+            self.iface.messageBar().pushWarning(APP_NAME, bar_text(tr(
                 "The automatic copy was not restored: these layers hold work that is not saved: {names}. Save it or "
-                "remove the layers, then open the project again.").format(names=", ".join(names[:5])))
+                "remove the layers, then open the project again.").format(names=", ".join(names[:5]))))
         return not names
 
     def restore(self, rec, project_file):
@@ -802,8 +803,8 @@ class AutoSaver(QObject):
             except OSError as e:
                 if self.iface is not None:
                     self.iface.messageBar().pushWarning(
-                        APP_NAME, tr("The automatic copy was not restored: the project could not be backed up "
-                                     "first ({e}).").format(e=e))
+                        APP_NAME, bar_text(tr("The automatic copy was not restored: the project could not be backed up "
+                                     "first ({e}).").format(e=e)))
                 return False
         if project_file:
             folder = os.path.dirname(project_file)
@@ -829,9 +830,9 @@ class AutoSaver(QObject):
                     _unhide(project_file)
                     prj.read(project_file)
                     if self.iface is not None:
-                        self.iface.messageBar().pushWarning(APP_NAME, tr(
+                        self.iface.messageBar().pushWarning(APP_NAME, bar_text(tr(
                             "The automatic copy could not be opened. The project file was put back as it was, and the "
-                            "copy is kept here: {path}").format(path=rec))
+                            "copy is kept here: {path}").format(path=rec)))
             else:
                 ok = prj.read(rec)
                 if ok:
@@ -852,9 +853,9 @@ class AutoSaver(QObject):
             if not lost or kept != _sidecars(rec)[0]:   # never remove the only copy of the features
                 discard(rec)
             if self.iface is not None and lost:
-                self.iface.messageBar().pushMessage(APP_NAME, tr(
+                self.iface.messageBar().pushMessage(APP_NAME, bar_text(tr(
                     "Some temporary layers could not be restored in full: {names}. Their features are kept in "
-                    "{path}").format(names=", ".join(lost[:5]), path=kept), Qgis.MessageLevel.Warning, 0)
+                    "{path}").format(names=", ".join(lost[:5]), path=kept)), Qgis.MessageLevel.Warning, 0)
             elif self.iface is not None:
                 self.iface.messageBar().pushSuccess(APP_NAME, tr("The automatic copy was restored. Save the "
                                                                  "project to keep it."))
