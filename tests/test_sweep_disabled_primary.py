@@ -28,7 +28,7 @@ for folder, _dirs, files in os.walk(PKG):
                 continue
             seen += 1
             off = [b for s, b in rules if s == selector + ":disabled"]
-            if not any(re.search(r"(?<![-\w])color: \{t\['text_disabled'\]\}", b) for b in off):
+            if not any(re.search(r"(?<![-\w])color: \{t(?:\['text_disabled'\]|\.get\('text_disabled', [^}]*\))\}", b) for b in off):
                 failed.append(f"{os.path.relpath(path, PKG)}: {selector}")
 for line in failed:
     print("FAIL", line)
