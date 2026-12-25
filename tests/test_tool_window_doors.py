@@ -3,6 +3,7 @@ tools with a window of their own stay the engine's. The doors are the engine's a
 
 Run:  engine\bin\python-qgis.bat tests\test_tool_window_doors.py
 """
+import gc
 import os
 import re
 import sys
@@ -22,7 +23,7 @@ from qgis.core import (QgsApplication, QgsProcessingAlgorithm, QgsProcessingMode
                        QgsProcessingParameterNumber)
 from qgis.PyQt import sip  # noqa: E402
 from qgis.PyQt.QtCore import QObject  # noqa: E402
-from qgis.PyQt.QtWidgets import QWidget  # noqa: E402
+from qgis.PyQt.QtWidgets import QApplication, QWidget  # noqa: E402
 
 lib.set_active(lib.make_file("polygon", 10, name="parcels"))
 
@@ -90,8 +91,12 @@ runner.toolbox = Toolbox()
 
 
 def command():
+    before = set(QApplication.allWidgets())
     commands.CommandRunner.open_algorithm(runner, "native:buffer")
-    return runner._dialogs[-1]
+    gc.collect()                            # nobody but the window itself may be needed to keep it
+    testing.pump(50)
+    new = [w for w in QApplication.allWidgets() if isinstance(w, AlgorithmWidget) and w not in before and w.isVisible()]
+    return new[0] if new else None
 
 
 door("Biruni's ribbon command, toolbox and search (CommandRunner.open_algorithm)", command)

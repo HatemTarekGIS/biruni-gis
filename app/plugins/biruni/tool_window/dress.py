@@ -10,7 +10,6 @@ import time
 
 from qgis.core import (Qgis, QgsMapLayer, QgsProcessingFeatureSourceDefinition, QgsProcessingOutputLayerDefinition,
                        QgsProject)
-from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QObject, QSize, Qt, QTimer
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialogButtonBox, QDockWidget, QFrame, QGroupBox,
                                  QHBoxLayout, QLabel, QLineEdit, QMenu, QProgressBar,
@@ -19,7 +18,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialogButt
 
 from .. import icons
 from ..i18n import tr
-from ..ui_kit import tokens as tk
+from ..ui_kit import safe, tokens as tk
 from ..ui_kit.jobs import JobRunner
 from ..ui_kit.safe import Connections
 from ..ui_kit.states import Spinner
@@ -166,13 +165,13 @@ class Dress(QObject):
         self._layer_conns.close()
         self._watched = ()
         w = self.widget
-        if sip.isdeleted(w):
+        if not safe.alive(w):
             return
         w.removeEventFilter(self)
         self._unmark()
         self._drop_page()
         for part in (self.header, self.view):
-            if part is not None and not sip.isdeleted(part):
+            if part is not None and safe.alive(part):
                 w.layout().removeWidget(part)
                 part.hide()
                 part.setParent(None)
@@ -416,12 +415,12 @@ class Dress(QObject):
 
     def schedule(self):
         """A check a moment from now; a window that is closed is not checked until it is shown again."""
-        if self.dressed and not sip.isdeleted(self.widget) and self.widget.isVisible():
+        if self.dressed and safe.alive(self.widget) and self.widget.isVisible():
             self._later.start()
 
     def check_now(self):
         """Reads the form, asks the rules and shows what they say. On the window thread only ``facts.gather``."""
-        if not self.dressed or sip.isdeleted(self.widget) or self.widget.isRunning():
+        if not self.dressed or not safe.alive(self.widget) or self.widget.isRunning():
             return
         self._later.stop()
         try:
@@ -429,6 +428,8 @@ class Dress(QObject):
             context = self.host.context()
             facts = facts_mod.gather(self.host.alg, parameters, context, QgsProject.instance())
             self.facts = facts
+            if self.pressed:
+                facts_mod.ask_engine(facts, self.host.alg, context)
             key = self._key(parameters, context)
             deep = self._deep[1] if self._deep and self._deep[0] == key else None
             found = [f for f in rules.check(facts, deep) or [] if self.pressed or f.id not in AFTER_RUN_ONLY]
@@ -491,7 +492,7 @@ class Dress(QObject):
 
     def _enable_run(self, on):
         """Only undoes what it did itself: the engine disables and enables its button around a run."""
-        if sip.isdeleted(self.widget) or self.widget.isRunning():
+        if not safe.alive(self.widget) or self.widget.isRunning():
             return
         if not on:
             self._run_disabled = True
@@ -502,7 +503,7 @@ class Dress(QObject):
 
     def mark(self, name, severity):
         old = self._marked.pop(name, None)
-        if old is not None and not sip.isdeleted(old[0]):
+        if old is not None and safe.alive(old[0]):
             old[0].setStyleSheet(old[1])
         if not severity:
             return
@@ -518,7 +519,7 @@ class Dress(QObject):
             self.mark(name, "")
 
     def busy_changed(self):
-        if not self.dressed or sip.isdeleted(self.widget):
+        if not self.dressed or not safe.alive(self.widget):
             return
         self.view.set_busy(tr("Preparing…") if self.host.busy() else "")
         self._enable_run(not self._stopped())
@@ -558,7 +559,7 @@ class Dress(QObject):
         finally:
             if quiet is not None:
                 quiet[0].value = quiet[1]
-            if self.dressed and not sip.isdeleted(w):
+            if self.dressed and safe.alive(w):
                 if w.isRunning():
                     self._show_running()
                 else:
@@ -646,7 +647,7 @@ class Dress(QObject):
                 from . import plugin
 
                 result_mod.announce(record, plugin())
-            elif self.dressed and not sip.isdeleted(self.widget):
+            elif self.dressed and safe.alive(self.widget):
                 page = result_mod.card(record, self.host)
                 self._show_page(page)
         except NotImplementedError:
@@ -654,7 +655,7 @@ class Dress(QObject):
         except Exception as e:  # noqa: BLE001 - the log page still says all that happened
             log(f"after the run: {type(e).__name__}: {e}")
         finally:
-            if self.dressed and not sip.isdeleted(self.widget):
+            if self.dressed and safe.alive(self.widget):
                 self._run_disabled = False
                 self.schedule()
 
@@ -670,7 +671,7 @@ class Dress(QObject):
         page, self._page = self._page, None
         self._running = None
         self._clock.stop()
-        if page is None or sip.isdeleted(page) or sip.isdeleted(self.widget):
+        if page is None or not safe.alive(page) or not safe.alive(self.widget):
             return
         tabs = self.widget.tabWidget()
         index = tabs.indexOf(page)
@@ -690,17 +691,17 @@ class Dress(QObject):
             log(f"running page: {e}")
 
     def _stop_running(self):
-        if self._running is not None and not sip.isdeleted(self.widget):
+        if self._running is not None and safe.alive(self.widget):
             self._drop_page()
             self.widget.showLog()
-        if self.dressed and not sip.isdeleted(self.widget):
+        if self.dressed and safe.alive(self.widget):
             self._progress_row(False)
 
     def _show_log(self, _checked=False):
         self.widget.showLog()
 
     def _tick(self):
-        if self._running is None or sip.isdeleted(self.widget):
+        if self._running is None or not safe.alive(self.widget):
             self._clock.stop()
         elif not self.widget.isRunning():       # ended without a finish (a run per feature that failed)
             self._stop_running()
@@ -746,10 +747,15 @@ def _is_temporary(value):
 
 
 def _rename(alg, parameters, context, name):
-    """Gives the temporary results of this run Biruni's name. Files keep the engine's rule."""
+    """Gives the temporary results of this run Biruni's name, one no other layer of the map has. Files keep the
+    engine's rule, and a result the tool named itself keeps its name."""
     outputs = {p.name(): p for p in alg.destinationParameterDefinitions() if _is_temporary(parameters.get(p.name()))}
     found = [(dest, d) for dest, d in context.layersToLoadOnCompletion().items() if d.outputName in outputs]
     for dest, details in found:
         own = context.layerToLoadOnCompletionDetails(dest)
-        own.name = name if len(found) == 1 else f"{name} · {outputs[details.outputName].description()}"
+        label = outputs[details.outputName].description()
+        asked = str(getattr(parameters.get(details.outputName), "destinationName", "") or "")
+        if own.name and own.name not in (label, details.outputName, asked):
+            continue
+        own.name = names.free_layer_name(name if len(found) == 1 else f"{name} ({label})")
         own.forceName = True

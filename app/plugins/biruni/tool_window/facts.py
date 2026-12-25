@@ -19,6 +19,7 @@ from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransfor
                        QgsFeatureRequest, QgsMapLayer, QgsMessageLog, QgsProcessingFeatureSourceDefinition,
                        QgsProcessingOutputLayerDefinition, QgsProcessingUtils, QgsProperty, QgsRectangle,
                        QgsVectorLayer, QgsVectorLayerFeatureSource)
+from qgis.PyQt.QtCore import QObject
 
 from .. import metres, safe_write, tool_paths
 from ..algorithms import base
@@ -168,7 +169,7 @@ def same(output, source):
 
 # ---- caches ----------------------------------------------------------------------------------------------------
 _GEN = {}           # layer id -> a number that grows when its data change
-_WATCHED = set()
+_WATCHED = {}                       # layer id -> its _Watch
 _COUNTS = {}        # (lid, gen) -> count
 _SHAPES = {}        # (lid, gen) -> (invalid, checked, whole layer read)
 _PAIRS = {}         # pair key -> what is known of the conversion
@@ -183,17 +184,32 @@ def _changed(lid):
             store.pop(key, None)
 
 
+class _Watch(QObject):
+    """Hears that a layer changed or goes away. Named methods, no lambda: they end with this object."""
+
+    def __init__(self, lid):
+        super().__init__()
+        self.lid = lid
+
+    def touched(self, *_args):
+        _changed(self.lid)
+
+    def gone(self, *_args):
+        _WATCHED.pop(self.lid, None)
+        _changed(self.lid)
+
+
 def _watch(layer):
     lid = layer.id()
     if lid in _WATCHED:
         return _GEN.get(lid, 0)
-    _WATCHED.add(lid)
+    watch = _WATCHED[lid] = _Watch(lid)
     for name in ("dataChanged", "subsetStringChanged", "geometryChanged", "featureAdded", "featuresDeleted",
                  "attributeValueChanged", "editingStopped"):
         signal = getattr(layer, name, None)
         if signal is not None:
-            signal.connect(lambda *_a, key=lid: _changed(key))
-    layer.willBeDeleted.connect(lambda key=lid: (_WATCHED.discard(key), _changed(key)))
+            signal.connect(watch.touched)
+    layer.willBeDeleted.connect(watch.gone)
     return _GEN.get(lid, 0)
 
 

@@ -218,10 +218,13 @@ check(any(x.name() == "Buffer - parcels" for x in QgsProject.instance().mapLayer
       "a temporary result carries the given name")
 w.close()
 out = os.path.join(lib.folder(), "kept.gpkg")
+temporary = sum(x.name().startswith("Buffer - parcels") for x in QgsProject.instance().mapLayers().values())
+buffers = [x.name() for x in QgsProject.instance().mapLayers().values() if x.name().startswith("Buffer - parcels")]
+check(len(buffers) > 1 and len(set(buffers)) == len(buffers), f"no two results share a name: {buffers}")
 w = open_buffer(dict(QUIET, OUTPUT=out))
 runs(w)
 check(any(x.name() == "Buffered" or x.name() == "kept" for x in QgsProject.instance().mapLayers().values())
-      and sum(x.name() == "Buffer - parcels" for x in QgsProject.instance().mapLayers().values()) == 1,
+      and sum(x.name().startswith("Buffer - parcels") for x in QgsProject.instance().mapLayers().values()) == temporary,
       "a file result keeps the engine's rule")
 w.close()
 names.result_name = keep_name

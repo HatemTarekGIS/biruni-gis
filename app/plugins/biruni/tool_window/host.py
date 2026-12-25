@@ -2,9 +2,9 @@
 from qgis.core import (QgsApplication, QgsMapLayer, QgsProcessingAlgorithm, QgsProcessingAlgRunnerTask,
                        QgsProcessingContext, QgsProcessingFeedback)
 from qgis.gui import QgsProcessingParametersGenerator
-from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject
 
+from ..ui_kit import safe
 from . import log
 
 
@@ -107,7 +107,7 @@ class Host:
         for get in ("wrappedLabel", "label"):
             found = getattr(wrapper, get, None)
             found = found() if get == "wrappedLabel" and callable(found) else found
-            if found is not None and not sip.isdeleted(found):
+            if found is not None and safe.alive(found):
                 return found
         widget = getattr(wrapper, "wrappedWidget", lambda: None)()
         return widget

@@ -1121,6 +1121,14 @@ class CommandRunner:
         self._menu.popup(QCursor.pos())
 
     def open_algorithm(self, alg_id):
+        from . import tool_window
+
+        if tool_window.enabled():
+            try:
+                if tool_window.open(alg_id) is not None:
+                    return
+            except Exception as e:  # noqa: BLE001 - the engine's own window is always there
+                tool_window.failed("opening", e)
         import processing
 
         dlg = processing.createAlgorithmDialog(alg_id)
