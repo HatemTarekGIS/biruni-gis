@@ -12707,5 +12707,6 @@
  "Open with the same settings": "بازکردن با همان تنظیمات",
  "Last runs": "آخرین اجراها",
  "Run again with the same settings": "اجرای دوباره با همان تنظیمات",
- "Opens the tool filled in. It does not start it.": "ابزار با مقادیر پرشده باز می‌شود و اجرا نمی‌شود."
+ "Opens the tool filled in. It does not start it.": "ابزار با مقادیر پرشده باز می‌شود و اجرا نمی‌شود.",
+ "The invalid shapes in “{layer}” will be left out of the next run.": "شکل‌های نامعتبر «{layer}» در اجرای بعدی کنار گذاشته می‌شوند."
 }

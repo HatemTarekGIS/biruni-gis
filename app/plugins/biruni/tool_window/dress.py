@@ -427,6 +427,7 @@ class Dress(QObject):
             parameters = self.host.parameters()
             context = self.host.context()
             facts = facts_mod.gather(self.host.alg, parameters, context, QgsProject.instance())
+            facts.extra["skips_invalid"] = self.host.skips_invalid
             self.facts = facts
             if self.pressed:
                 facts_mod.ask_engine(facts, self.host.alg, context)

@@ -64,6 +64,7 @@ class Host:
         self.sides = set()
         self._context = None
         self._next = []
+        self.skips_invalid = False
         self._hooked = False
 
     def parameters(self):
@@ -144,6 +145,7 @@ class Host:
 
     def _about_to_run(self, context=None):
         fns, self._next = self._next, []
+        self.skips_invalid = False
         for fn in fns:
             try:
                 fn(context if isinstance(context, QgsProcessingContext) else self.widget.context)

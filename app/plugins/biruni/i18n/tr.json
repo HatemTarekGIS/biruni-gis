@@ -12707,5 +12707,6 @@
  "Open with the same settings": "Aynı ayarlarla aç",
  "Last runs": "Son çalıştırmalar",
  "Run again with the same settings": "Aynı ayarlarla yeniden çalıştır",
- "Opens the tool filled in. It does not start it.": "Aracı doldurulmuş olarak açar, çalıştırmaz."
+ "Opens the tool filled in. It does not start it.": "Aracı doldurulmuş olarak açar, çalıştırmaz.",
+ "The invalid shapes in “{layer}” will be left out of the next run.": "“{layer}” içindeki geçersiz şekiller bir sonraki çalıştırmada atlanacak."
 }

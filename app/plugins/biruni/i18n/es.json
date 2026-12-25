@@ -12707,5 +12707,6 @@
  "Open with the same settings": "Abrir con los mismos ajustes",
  "Last runs": "Últimas ejecuciones",
  "Run again with the same settings": "Ejecutar de nuevo con los mismos ajustes",
- "Opens the tool filled in. It does not start it.": "Abre la herramienta ya rellenada. No la ejecuta."
+ "Opens the tool filled in. It does not start it.": "Abre la herramienta ya rellenada. No la ejecuta.",
+ "The invalid shapes in “{layer}” will be left out of the next run.": "Las formas no válidas de «{layer}» quedarán fuera de la próxima ejecución."
 }

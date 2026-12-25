@@ -12974,5 +12974,6 @@
  "Open with the same settings": "افتحها بالإعدادات نفسها",
  "Last runs": "آخر الأدوات",
  "Run again with the same settings": "أعد التشغيل بالإعدادات نفسها",
- "Opens the tool filled in. It does not start it.": "تُفتح الأداة مملوءة، ولا تبدأ التشغيل."
+ "Opens the tool filled in. It does not start it.": "تُفتح الأداة مملوءة، ولا تبدأ التشغيل.",
+ "The invalid shapes in “{layer}” will be left out of the next run.": "ستُستبعد الأشكال غير الصالحة في «{layer}» من التشغيل القادم."
 }
